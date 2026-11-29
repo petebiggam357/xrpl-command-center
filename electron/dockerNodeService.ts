@@ -13,7 +13,7 @@ import type {
 
 const execFileAsync = promisify(execFile);
 const CONTAINER_NAME = 'xrpl-command-node';
-const DEFAULT_IMAGE = 'xrpllabsofficial/xrpld:latest';
+const DEFAULT_IMAGE = 'xrplf/xrpld:3.4.1';
 const SETTINGS_FILENAME = 'node-storage-settings.json';
 
 interface NodeStorageSettingsFile {
@@ -391,6 +391,8 @@ export class DockerNodeService {
           CONTAINER_NAME,
           '--restart',
           'unless-stopped',
+          '--user',
+          '0:0',
           '-p',
           '127.0.0.1:5005:5005',
           '-p',
@@ -402,19 +404,85 @@ export class DockerNodeService {
           '-v',
           `${dataDir}:/var/lib/rippled`,
           image,
+          '--conf',
+          '/config/rippled.cfg',
         ],
         180_000
       );
 
       return {
         ok: true,
-        message: `Provisioned & started ${CONTAINER_NAME} (${req.network.toUpperCase()}) storing ledger DB in ${dataDir} with loopback Admin RPC on 127.0.0.1:5005.`,
+        message: `Provisioned & started ${CONTAINER_NAME} (${req.network.toUpperCase()}, ${image}) storing ledger DB in ${dataDir} with loopback Admin RPC on 127.0.0.1:5005.`,
         status: await this.getStatus(),
       };
     } catch (err) {
       return {
         ok: false,
         error: err instanceof Error ? err.message : 'Failed to start Docker container',
+        status: await this.getStatus(),
+      };
+    }
+  }
+
+  public async upgradeImage(
+    targetImage?: string
+  ): Promise<{ ok: boolean; message?: string; status?: DockerNodeStatus; error?: string }> {
+    await this.ensureSettingsLoaded();
+    const status = await this.getStatus();
+    if (!status.daemonRunning) {
+      return { ok: false, error: status.error ?? 'Docker daemon is not running.', status };
+    }
+
+    const image = targetImage?.trim() || DEFAULT_IMAGE;
+    if (!/^[a-zA-Z0-9._/-]+(:[a-zA-Z0-9._-]+)?(@sha256:[a-fA-F0-9]{64})?$/.test(image)) {
+      return { ok: false, error: 'Invalid Docker image name/tag format.', status };
+    }
+
+    const configDir = this.defaultConfigDir;
+    const dataDir = status.mountedDataDir || this.activeDataDir;
+
+    try {
+      await runDocker(['pull', image], 300_000);
+      if (status.containerExists) {
+        await runDocker(['rm', '-f', CONTAINER_NAME], 20_000).catch(() => undefined);
+      }
+
+      await runDocker(
+        [
+          'run',
+          '-d',
+          '--name',
+          CONTAINER_NAME,
+          '--restart',
+          'unless-stopped',
+          '--user',
+          '0:0',
+          '-p',
+          '127.0.0.1:5005:5005',
+          '-p',
+          '127.0.0.1:6006:6006',
+          '-p',
+          '51235:51235',
+          '-v',
+          `${configDir}:/config`,
+          '-v',
+          `${dataDir}:/var/lib/rippled`,
+          image,
+          '--conf',
+          '/config/rippled.cfg',
+        ],
+        60_000
+      );
+
+      return {
+        ok: true,
+        message: `Upgraded ${CONTAINER_NAME} to ${image} in-place (existing rippled.cfg, validators.txt & ledger DB preserved).`,
+        status: await this.getStatus(),
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : `Failed to upgrade container to ${image}`,
         status: await this.getStatus(),
       };
     }

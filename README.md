@@ -6,7 +6,7 @@
 
 **Real-Time Cross-Platform XRP Ledger Telemetry, Agent & Local MCP Hub, 3D Holographic Globe, Encrypted Multi-Wallet & Pro DeFi Studio, Full-Ledger Token Discovery, Institutional Primitives (`MPT`/`Oracle`/`DID`), 1-Click Docker Node Manager & SQLite Analytics**
 
-[![Version](https://img.shields.io/badge/version-v0.3.0--beta-22d3ee?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-v0.3.1--beta-22d3ee?style=flat-square)](CHANGELOG.md)
 [![Platforms](https://img.shields.io/badge/platforms-AppImage%20%7C%20exe%20%7C%20dmg-34d399?style=flat-square)](#cross-platform-packaging)
 [![Security](https://img.shields.io/badge/vault-Rust%20Argon2id%20%2B%20Ledger%20%2B%20Trezor%20%2B%20Cold%20QR-a78bfa?style=flat-square)](#security--vault-architecture)
 [![License](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](LICENSE)
@@ -62,7 +62,7 @@
 | **Wallets & Pro DeFi Studio** | Process-isolated **Rust Argon2id + AES-256-GCM (128-bit PQ-Safe) + Zeroize Vault** with **Strict Vault Lock Privacy Shield** (hides all wallet addresses, balances, net worth, trustlines, NFTs & transaction history below the passphrase bar and wipes cached portfolio state while locked, synced live with main-process auto-lock) and an inline persisted **Auto-Lock Timeout** control (`1m / 5m / 15m / 30m / 60m / 2h / Never` + live countdown). Includes **Live Post-Quantum Public-Key Exposure Scanner**, **SHA-512 Integrity-Sealed `.xrplvault` Backup/Restore**, **Offline Printable Cold Recovery Sheet**, **1-Click Account Security & Reserve Audit (.md)**, **Multi-Wallet Portfolio Groups**, **Dry-Run Tx Simulator**, **Open-SDK Hardware & Cold Wallet Hub** (**Ledger WebHID USB**, **Trezor**, **Keystone 3 Pro**, **Tangem**, **D'CENT / Ellipal**, **Xaman**), **Smart Address Book & Destination-Tag Guard**, **X-Address decode**, **Escrow Vesting**, **Payment Channels**, **RegularKey Rotation**, **Multi-Sign**, **Smart Pathfinding Swap**, DEX/AMM tools, and **1-Click Testnet Playground**. |
 | **Institutional Studio** | Issue **Multi-Purpose Tokens (`MPTokenIssuanceCreate`, `MPTokenAuthorize`)**, manage regulated **`Clawback` (`XLS-39`)**, generate & lint **`xrp-ledger.toml`** with 1-click `AccountSet` domain linking, query & publish **XLS-47 Price Oracles (`get_aggregate_price` / `OracleSet`)**, and resolve/anchor **XLS-40 W3C DIDs (`DIDSet`)**. |
 | **RPC Console & Time Machine** | Interactive **XRPL JSON-RPC / WebSocket Playground** with 8 one-click `rippled` presets (`server_info`, `fee`, `account_info`, `account_objects`, `amm_info`, `book_offers`, `gateway_balances`, `ledger_entry`), live JSON validation, latency readout & saved query history, plus a **Ledger Time Machine** to jump to or step across any historical validated ledger (`-1000` to `+10` / `Latest`) and click-to-inspect past transactions. |
-| **My Node Ops & Docker** | **1-Click Cross-Platform Docker `xrpld` Launcher** (Mainnet/Testnet/Devnet, loopback-only host admin `127.0.0.1:5005`), **Automatic Node Health Doctor & 5-Stage Sync Tracker** (`disconnected → connected → syncing → tracking → full` with NTP/peer/I/O diagnostics), **Custom Storage Drive & Folder Picker** (store multi-GB/TB `NuDB`/`RocksDB` ledger history on any internal NVMe or external SSD with live free-space monitoring), **Visual `rippled.cfg` & `validators.txt` Diff Studio** with timestamped `.bak` auto-backups, SSH-tunneled admin telemetry, and **Auto-Detecting Local/Docker Log Tailer**. |
+| **My Node Ops & Docker** | **1-Click Cross-Platform Docker `xrpld` Launcher** (`xrplf/xrpld:3.4.1` Mainnet/Testnet/Devnet, loopback-only host admin `127.0.0.1:5005`) + **1-Click In-Place Image Upgrade (`Pull & Upgrade Image`, zero config/DB loss)**, **Automatic Node Health Doctor & 5-Stage Sync Tracker** (`disconnected → connected → syncing → tracking → full` with NTP/peer/I/O diagnostics), **Custom Storage Drive & Folder Picker** (store multi-GB/TB `NuDB`/`RocksDB` ledger history on any internal NVMe or external SSD with live free-space monitoring), **Visual `rippled.cfg` & `validators.txt` Diff Studio** with timestamped `.bak` auto-backups, SSH-tunneled admin telemetry, and **Auto-Detecting Local/Docker Log Tailer**. |
 | **Analytics, Themes & Diagnostics** | Embedded **WebAssembly SQLite (`command-center.sqlite`)** recording ledger throughput & tracked wallet transaction journals, **Portfolio Net Worth Trend & Asset Allocation**, **1-click CoinTracker/Koinly Tax CSV** & raw CSV export, **4 HUD Themes** (`Cyber Cyan`, `Emerald Matrix`, `Solar Amber`, `Midnight High-Contrast`), **Custom Vault Auto-Lock (`1m/5m/15m/30m/60m/2h/Never`)**, **Redacted Diagnostics Export** (auto-strips XRPL seeds), **OS System Tray Mode**, **30s Background Node Watchdog**, and **Seamless In-Place App Updater** (`Check → Download with Live Progress & SHA-256 Verification → Restart & Install` with atomic Linux `.AppImage` swap, `.prev.bak` rollback, local `.AppImage` swapper, and 100% preserved `userData` wallets/settings/node config). |
 | **XRPL Academy (Education)** | Built-in interactive XRP Ledger & Command Center education hub with **12 deep lessons** (including Post-Quantum Cryptography on XRPL, XLS-65 Single Asset Vaults & XLS-66 Native Lending Protocol, Consensus/UNL, Reserves, Destination Tags/X-Addresses, TrustLines, CLOB + XLS-30 AMM, Escrows/Checks/NFTs, Rust Vault & Hardware Custody, Institutional MPT/Oracles/DIDs, Self-Hosted Nodes & Command Center Tour), **6 Interactive 60fps Visual Protocol Animations**, **mastery progress tracking**, **Interactive Reserve & Fee Simulator**, **20-term searchable XRPL Glossary**, and **12 curated official XRPL docs & explorer links**. |
 
@@ -127,18 +127,18 @@ flowchart LR
 
 ## Quick Start
 
-### Option 1: Launch a Packaged Release (`v0.3.0-beta`)
+### Option 1: Launch a Packaged Release (`v0.3.1-beta`)
 
 Download the package for your operating system from the **Releases** page:
 
 - **Linux (`.AppImage`):**
   ```bash
-  chmod +x XRPL-Command-Center-0.3.0-beta-linux-x86_64.AppImage
-  ./XRPL-Command-Center-0.3.0-beta-linux-x86_64.AppImage
+  chmod +x XRPL-Command-Center-0.3.1-beta-linux-x86_64.AppImage
+  ./XRPL-Command-Center-0.3.1-beta-linux-x86_64.AppImage
   ```
   > **Ubuntu / Debian tip:** If AppArmor user-namespace restrictions or missing FUSE2 prevent direct launch, run with `--appimage-extract-and-run --no-sandbox`. On first AppImage launch, the desktop dock icon is automatically registered in `~/.local/share/icons` and `~/.local/share/applications`.
-- **Windows (`.exe`):** Run `XRPL-Command-Center-0.3.0-beta-win-x64-setup.exe` (installer) or `XRPL-Command-Center-0.3.0-beta-win-x64-portable.exe` (standalone portable binary).
-- **macOS (`.dmg`):** Open `XRPL-Command-Center-0.3.0-beta-mac-arm64.dmg` (Apple Silicon) and drag **XRPL Command Center** to Applications.
+- **Windows (`.exe`):** Run `XRPL-Command-Center-0.3.1-beta-win-x64-setup.exe` (installer) or `XRPL-Command-Center-0.3.1-beta-win-x64-portable.exe` (standalone portable binary).
+- **macOS (`.dmg`):** Open `XRPL-Command-Center-0.3.1-beta-mac-arm64.dmg` (Apple Silicon) and drag **XRPL Command Center** to Applications.
 
 #### Verify Release Checksums (SHA-256)
 
@@ -152,7 +152,7 @@ sha256sum -c SHA256SUMS-linux.txt
 shasum -a 256 -c SHA256SUMS-mac.txt
 
 # Windows (PowerShell)
-Get-FileHash .\XRPL-Command-Center-0.3.0-beta-win-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\XRPL-Command-Center-0.3.1-beta-win-x64-setup.exe -Algorithm SHA256
 ```
 
 ### Option 2: Run From Source (Development)
@@ -194,9 +194,9 @@ Open **My Node Ops** in the left navigation rail:
 ## Cross-Platform Packaging
 
 ```bash
-npm run dist:linux   # -> release/XRPL-Command-Center-0.3.0-beta-linux-x86_64.AppImage
-npm run dist:win     # -> release/XRPL-Command-Center-0.3.0-beta-win-x64-{setup,portable}.exe
-npm run dist:mac     # -> release/XRPL-Command-Center-0.3.0-beta-mac-arm64.dmg
+npm run dist:linux   # -> release/XRPL-Command-Center-0.3.1-beta-linux-x86_64.AppImage
+npm run dist:win     # -> release/XRPL-Command-Center-0.3.1-beta-win-x64-{setup,portable}.exe
+npm run dist:mac     # -> release/XRPL-Command-Center-0.3.1-beta-mac-arm64.dmg
 ```
 
 ---

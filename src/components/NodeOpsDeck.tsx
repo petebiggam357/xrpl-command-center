@@ -71,6 +71,7 @@ export const NodeOpsDeck: React.FC = () => {
   const [dockerSizing, setDockerSizing] = useState<HardwareSizingPreset>('32gb-standard');
   const [dockerDb, setDockerDb] = useState<LedgerDbBackend>('NuDB');
   const [dockerRetention, setDockerRetention] = useState('2000');
+  const [dockerImageInput, setDockerImageInput] = useState('xrplf/xrpld:3.4.1');
   const [dockerLogs, setDockerLogs] = useState<string[]>([]);
   const [storagePathInput, setStoragePathInput] = useState('');
   const [storageBusy, setStorageBusy] = useState(false);
@@ -210,6 +211,26 @@ export const NodeOpsDeck: React.FC = () => {
       text: res.ok ? res.message ?? `Container ${action} complete` : res.error ?? 'Action failed',
     });
     void refreshDocker();
+  };
+
+  const handleUpgradeDockerImage = async () => {
+    setDockerBusy(true);
+    setDockerBanner({
+      ok: true,
+      text: `Pulling ${dockerImageInput.trim() || 'xrplf/xrpld:3.4.1'} & recreating container in-place (preserving config & ledger DB)…`,
+    });
+    const res = await getXrplBridge().dockerUpgradeImage(dockerImageInput.trim() || undefined);
+    setDockerBusy(false);
+    setDockerBanner({
+      ok: res.ok,
+      text: res.ok
+        ? res.message ?? 'Node Docker image upgraded cleanly.'
+        : res.error ?? 'Image upgrade failed.',
+    });
+    void refreshDocker();
+    if (res.ok) {
+      setTimeout(() => void pollOwnNode(), 5000);
+    }
   };
 
   const handleApplyPresetToEditor = () => {
@@ -892,6 +913,40 @@ export const NodeOpsDeck: React.FC = () => {
                 </>
               )}
             </div>
+
+            {/* In-Place Docker Image Upgrade Bar (Preserves rippled.cfg & NuDB/RocksDB) */}
+            {dockerStatus?.containerExists && (
+              <div className="rounded-xl bg-slate-950/85 border border-cyan-500/25 p-3 flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+                <div className="space-y-0.5">
+                  <div className="text-[11px] font-semibold text-cyan-200">
+                    In-Place Node Image Upgrade (Zero Data Loss)
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    Current image:{' '}
+                    <span className="text-slate-200">{dockerStatus.image ?? 'unknown'}</span> • Pulls
+                    the target official XRPLF image and recreates the container using your existing
+                    config &amp; ledger DB.
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={dockerImageInput}
+                    onChange={(e) => setDockerImageInput(e.target.value)}
+                    placeholder="xrplf/xrpld:3.4.1"
+                    className="w-52 rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400"
+                  />
+                  <button
+                    type="button"
+                    disabled={dockerBusy || !dockerStatus.daemonRunning}
+                    onClick={() => void handleUpgradeDockerImage()}
+                    className="px-3 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/50 text-xs text-cyan-100 hover:bg-cyan-500/30 disabled:opacity-40"
+                  >
+                    {dockerBusy ? 'Upgrading…' : 'Pull & Upgrade Image'}
+                  </button>
+                </div>
+              </div>
+            )}
 
             {dockerLogs.length > 0 && (
               <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 font-mono text-[11px] max-h-56 overflow-auto space-y-0.5 text-slate-300">

@@ -31,7 +31,7 @@ function subscribeChannel<T>(channel: string, cb: (payload: T) => void): () => v
 const api: XrplDesktopApi = {
   isElectron: true,
   platform: process.platform,
-  version: '0.3.0-beta',
+  version: '0.3.1-beta',
   connectNetwork: (networkId: NetworkId, customEndpoint?: string) =>
     ipcRenderer.invoke('xrpl:connect', networkId, customEndpoint),
   getStreamStatus: () => ipcRenderer.invoke('xrpl:getStatus'),
@@ -62,6 +62,8 @@ const api: XrplDesktopApi = {
   dockerInspectStorage: (targetPath?: string) =>
     ipcRenderer.invoke('docker:inspectStorage', targetPath),
   dockerProvisionNode: (req: DockerProvisionRequest) => ipcRenderer.invoke('docker:provision', req),
+  dockerUpgradeImage: (targetImage?: string) =>
+    ipcRenderer.invoke('docker:upgradeImage', targetImage),
   dockerLifecycleAction: (action: 'start' | 'stop' | 'restart' | 'remove') =>
     ipcRenderer.invoke('docker:lifecycle', action),
   dockerReadLogs: (tailLines?: number) => ipcRenderer.invoke('docker:readLogs', tailLines),

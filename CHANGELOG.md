@@ -2,6 +2,13 @@
 
 All notable changes to **XRPL Command Center** are documented in this file.
 
+## [0.3.1-beta] - 2026-11-29
+
+### Fixed & Added
+- **Official XRPLF `xrplf/xrpld:3.4.1` Default Image & 1-Click In-Place Node Image Upgrade:**
+  - Switched the default managed Docker node image in `electron/dockerNodeService.ts` from the legacy `xrpllabsofficial/xrpld:latest` (frozen at `3.3.0`) to official **`xrplf/xrpld:3.4.1`** (with `--user 0:0` and `--conf /config/rippled.cfg` so secondary host drives and existing `rippled.cfg` / `NuDB` databases mount cleanly without permission errors or `fixBatchV1_2` amendment blocking).
+  - Added **1-Click `Pull & Upgrade Image`** (`docker:upgradeImage` IPC + UI bar in **My Node Ops → 1-Click Docker Node**) allowing operators to pull newer official `xrplf/xrpld:<version>` releases and recreate the container in place with zero config or database loss.
+
 ## [0.3.0-beta] - 2026-11-27
 
 ### Added & Improved

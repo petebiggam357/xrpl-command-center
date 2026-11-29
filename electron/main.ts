@@ -47,7 +47,7 @@ import { WalletVaultService } from './walletVaultService';
 import { XrplStreamManager } from './xrplStream';
 import type { AgentProviderId, LedgerSnapshot } from '../src/shared/types';
 
-const APP_VERSION = '0.3.0-beta';
+const APP_VERSION = '0.3.1-beta';
 const GITHUB_OWNER = 'petebiggam357';
 const GITHUB_REPO = 'xrpl-command-center';
 const LEDGER_USB_VENDOR_ID = 0x2c97;
@@ -737,6 +737,9 @@ function registerIpcHandlers(): void {
   );
   ipcMain.handle('docker:provision', (_evt, req: DockerProvisionRequest) =>
     dockerService.provisionNode(req)
+  );
+  ipcMain.handle('docker:upgradeImage', (_evt, targetImage?: string) =>
+    dockerService.upgradeImage(targetImage)
   );
   ipcMain.handle('docker:lifecycle', (_evt, action: 'start' | 'stop' | 'restart' | 'remove') =>
     dockerService.lifecycleAction(action)
