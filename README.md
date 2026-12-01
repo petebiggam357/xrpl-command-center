@@ -1,17 +1,18 @@
-<div align="center">
+<p align="center">
+  <img src="docs/banner.svg" alt="XRPL Command Center — Real-Time XRP Ledger Telemetry, Rust Vault, Pro DEX, Docker Node & MCP Hub" width="100%" />
+</p>
 
-<img src="build/icon.svg" alt="XRPL Command Center Logo" width="112" height="112" />
+<p align="center">
+  <a href="https://github.com/petebiggam357/xrpl-command-center/releases"><img src="https://img.shields.io/badge/version-v0.3.1--beta-38bdf8?style=for-the-badge" alt="Version" /></a>
+  <a href="#cross-platform-packaging"><img src="https://img.shields.io/badge/platforms-Linux%20%E2%80%A2%20Windows%20%E2%80%A2%20macOS-34d399?style=for-the-badge" alt="Platforms" /></a>
+  <a href="#security--vault-architecture"><img src="https://img.shields.io/badge/security-Rust%20Argon2id%20%E2%80%A2%20PQC%20%E2%80%A2%20MCP-a78bfa?style=for-the-badge" alt="Security" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748b?style=for-the-badge" alt="License" /></a>
+</p>
 
-# XRPL Command Center
-
-**Real-Time Cross-Platform XRP Ledger Telemetry, Agent & Local MCP Hub, 3D Holographic Globe, Encrypted Multi-Wallet & Pro DeFi Studio, Full-Ledger Token Discovery, Institutional Primitives (`MPT`/`Oracle`/`DID`), 1-Click Docker Node Manager & SQLite Analytics**
-
-[![Version](https://img.shields.io/badge/version-v0.3.1--beta-22d3ee?style=flat-square)](CHANGELOG.md)
-[![Platforms](https://img.shields.io/badge/platforms-AppImage%20%7C%20exe%20%7C%20dmg-34d399?style=flat-square)](#cross-platform-packaging)
-[![Security](https://img.shields.io/badge/vault-Rust%20Argon2id%20%2B%20Ledger%20%2B%20Trezor%20%2B%20Cold%20QR-a78bfa?style=flat-square)](#security--vault-architecture)
-[![License](https://img.shields.io/badge/license-MIT-64748b?style=flat-square)](LICENSE)
-
-</div>
+<p align="center">
+  <strong>Command the live XRP Ledger in real time — zero custody, local-first, and agent-ready.</strong><br/>
+  Desktop App (<code>.AppImage</code>, <code>.exe</code>, <code>.dmg</code>) • 3D Consensus Globe • Pro DEX Charts &amp; AMM • Rust Argon2id Vault • 1-Click Docker <code>xrpld</code> • Built-In MCP Server
+</p>
 
 ---
 

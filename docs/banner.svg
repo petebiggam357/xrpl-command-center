@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070b14"/>
+      <stop offset="55%" stop-color="#0d1b33"/>
+      <stop offset="100%" stop-color="#071a26"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="320" rx="20" fill="url(#bg)"/>
+  <rect x="2" y="2" width="1196" height="316" rx="18" fill="none" stroke="#1e3a5f" stroke-width="2"/>
+  <circle cx="1050" cy="70" r="170" fill="#38bdf8" opacity="0.06"/>
+  <circle cx="150" cy="280" r="140" fill="#34d399" opacity="0.06"/>
+
+  <!-- Emblem: Orbital XRPL Consensus Core -->
+  <g transform="translate(76, 84)">
+    <rect width="144" height="144" rx="28" fill="#0f172a" stroke="url(#accent)" stroke-width="3"/>
+    <circle cx="72" cy="72" r="46" fill="none" stroke="#38bdf8" stroke-width="2" stroke-opacity="0.35" stroke-dasharray="6 5"/>
+    <circle cx="72" cy="72" r="32" fill="none" stroke="#34d399" stroke-width="1.8" stroke-opacity="0.45"/>
+    <path d="M44 46 L72 74 L100 46" fill="none" stroke="#38bdf8" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M44 98 L72 70 L100 98" fill="none" stroke="#34d399" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="72" cy="26" r="4" fill="#38bdf8"/>
+    <circle cx="118" cy="72" r="4" fill="#34d399"/>
+    <circle cx="72" cy="118" r="4" fill="#a78bfa"/>
+    <circle cx="26" cy="72" r="4" fill="#38bdf8"/>
+  </g>
+
+  <!-- Typography -->
+  <text x="256" y="136" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="54" font-weight="800" fill="#f8fafc" letter-spacing="-1">XRPL Command Center</text>
+  <text x="258" y="180" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="21" font-weight="500" fill="#94a3b8">Real-Time XRP Ledger Telemetry, Rust Vault, Pro DEX, Docker Node &amp; MCP Hub</text>
+
+  <!-- Feature Pills -->
+  <g transform="translate(258, 210)" font-family="Inter, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="14" font-weight="600">
+    <rect x="0" y="0" width="218" height="34" rx="17" fill="#0f2942" stroke="#38bdf8" stroke-opacity="0.5"/>
+    <text x="109" y="22" text-anchor="middle" fill="#38bdf8">60fps Telemetry &amp; 3D Globe</text>
+
+    <rect x="232" y="0" width="194" height="34" rx="17" fill="#0d2e26" stroke="#34d399" stroke-opacity="0.5"/>
+    <text x="329" y="22" text-anchor="middle" fill="#34d399">Rust Vault &amp; Hardware</text>
+
+    <rect x="440" y="0" width="196" height="34" rx="17" fill="#1e1b4b" stroke="#a78bfa" stroke-opacity="0.5"/>
+    <text x="538" y="22" text-anchor="middle" fill="#c4b5fd">Agentic MCP &amp; Pro DEX</text>
+
+    <rect x="650" y="0" width="234" height="34" rx="17" fill="#1e293b" stroke="#64748b" stroke-opacity="0.5"/>
+    <text x="767" y="22" text-anchor="middle" fill="#e2e8f0">.AppImage • .exe • .dmg • Docker</text>
+  </g>
+</svg>
