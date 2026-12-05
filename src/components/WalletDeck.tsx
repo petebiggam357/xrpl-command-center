@@ -1325,7 +1325,9 @@ export const WalletDeck: React.FC = () => {
                       Security Audit (.md)
                     </button>
 
-                    {streamStatus.networkId === 'testnet' || streamStatus.networkId === 'devnet' ? (
+                    {streamStatus.networkId === 'testnet' ||
+                    streamStatus.networkId === 'devnet' ||
+                    streamStatus.networkId === 'alphanet' ? (
                       <button
                         type="button"
                         disabled={faucetLoading}

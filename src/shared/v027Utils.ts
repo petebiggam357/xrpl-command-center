@@ -135,6 +135,15 @@ export function buildExternalExplorerUrls(
     const path = kind === 'account' ? `accounts/${q}` : kind === 'transaction' ? `transactions/${q}` : `ledgers/${q}`;
     return [{ label: 'XRPL Devnet Explorer', url: `https://devnet.xrpl.org/${path}` }];
   }
+  if (networkId === 'alphanet') {
+    const path = kind === 'account' ? `accounts/${q}` : kind === 'transaction' ? `transactions/${q}` : `ledgers/${q}`;
+    return [
+      {
+        label: 'XRPL AlphaNet Explorer',
+        url: `https://explorer.xrplf.org/wss:alphanet.nerdnest.xyz/${path}`,
+      },
+    ];
+  }
 
   // Mainnet
   if (kind === 'account') {

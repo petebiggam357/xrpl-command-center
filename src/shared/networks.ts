@@ -32,6 +32,13 @@ export const NETWORK_PRESETS: Record<NetworkId, NetworkPreset> = {
     endpoints: ['wss://s.devnet.rippletest.net:51233/'],
     explorerUrl: 'https://devnet.xrpl.org',
   },
+  alphanet: {
+    id: 'alphanet',
+    label: 'XRPL AlphaNet (PQC / L1)',
+    badge: 'ALPHANET',
+    endpoints: ['wss://alphanet.nerdnest.xyz'],
+    explorerUrl: 'https://explorer.xrplf.org/wss:alphanet.nerdnest.xyz',
+  },
   custom: {
     id: 'custom',
     label: 'Custom / Local Node',

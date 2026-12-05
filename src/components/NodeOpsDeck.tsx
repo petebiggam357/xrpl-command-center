@@ -18,10 +18,16 @@ import {
   Save,
   Server,
   Shield,
+  ShieldCheck,
   Terminal,
   Unlock,
 } from 'lucide-react';
 import { getXrplBridge } from '../services/xrplBridge';
+import {
+  ALPHANET_INFO,
+  assessNodePqcReadiness,
+  RECOMMENDED_XRPLD_IMAGE,
+} from '../shared/pqcNodeUtils';
 import {
   computeUnifiedLineDiff,
   generateRippledConfigBundle,
@@ -57,6 +63,7 @@ export const NodeOpsDeck: React.FC = () => {
   const pollOwnNode = useCommandStore((s) => s.pollOwnNode);
   const refreshNodeLogs = useCommandStore((s) => s.refreshNodeLogs);
   const connectNetwork = useCommandStore((s) => s.connectNetwork);
+  const amendments = useCommandStore((s) => s.amendments);
 
   const [subTab, setSubTab] = useState<NodeSubTab>('overview');
   const [adminUnlocked, setAdminUnlocked] = useState(false);
@@ -71,7 +78,21 @@ export const NodeOpsDeck: React.FC = () => {
   const [dockerSizing, setDockerSizing] = useState<HardwareSizingPreset>('32gb-standard');
   const [dockerDb, setDockerDb] = useState<LedgerDbBackend>('NuDB');
   const [dockerRetention, setDockerRetention] = useState('2000');
-  const [dockerImageInput, setDockerImageInput] = useState('xrplf/xrpld:3.4.1');
+  const [dockerImageInput, setDockerImageInput] = useState(RECOMMENDED_XRPLD_IMAGE);
+  const [availableDockerImages, setAvailableDockerImages] = useState<string[]>([
+    'xrplf/xrpld:3.5.0',
+    'xrplf/xrpld:3.4.1',
+    'xrplf/xrpld:3.4.0',
+  ]);
+  const [fetchingImages, setFetchingImages] = useState(false);
+  const [pqcSandboxResult, setPqcSandboxResult] = useState<{
+    ok: boolean;
+    sandboxDir?: string;
+    buildCommand?: string;
+    runCommand?: string;
+    error?: string;
+  } | null>(null);
+  const [pqcBusy, setPqcBusy] = useState(false);
   const [dockerLogs, setDockerLogs] = useState<string[]>([]);
   const [storagePathInput, setStoragePathInput] = useState('');
   const [storageBusy, setStorageBusy] = useState(false);
@@ -217,7 +238,7 @@ export const NodeOpsDeck: React.FC = () => {
     setDockerBusy(true);
     setDockerBanner({
       ok: true,
-      text: `Pulling ${dockerImageInput.trim() || 'xrplf/xrpld:3.4.1'} & recreating container in-place (preserving config & ledger DB)…`,
+      text: `Pulling ${dockerImageInput.trim() || RECOMMENDED_XRPLD_IMAGE} & recreating container in-place (preserving config & ledger DB)…`,
     });
     const res = await getXrplBridge().dockerUpgradeImage(dockerImageInput.trim() || undefined);
     setDockerBusy(false);
@@ -232,6 +253,33 @@ export const NodeOpsDeck: React.FC = () => {
       setTimeout(() => void pollOwnNode(), 5000);
     }
   };
+
+  const handleFetchDockerImages = async () => {
+    setFetchingImages(true);
+    const res = await getXrplBridge().dockerListImages();
+    setFetchingImages(false);
+    if (res.images.length > 0) {
+      setAvailableDockerImages(res.images);
+      if (res.recommended) setDockerImageInput(res.recommended);
+    }
+  };
+
+  const handlePreparePqcSandbox = async () => {
+    setPqcBusy(true);
+    const res = await getXrplBridge().dockerPreparePqcSandbox();
+    setPqcBusy(false);
+    setPqcSandboxResult(res);
+  };
+
+  const pqcReadiness = useMemo(
+    () =>
+      assessNodePqcReadiness({
+        nodeSnapshot,
+        dockerStatus,
+        amendments,
+      }),
+    [nodeSnapshot, dockerStatus, amendments]
+  );
 
   const handleApplyPresetToEditor = () => {
     const generated = generateRippledConfigBundle({
@@ -583,6 +631,7 @@ export const NodeOpsDeck: React.FC = () => {
 
       {/* SUB-TAB: OVERVIEW */}
       {subTab === 'overview' && (
+        <div className="space-y-4">
         <div className="hud-panel rounded-xl p-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
           <div className="space-y-2">
             <div className="text-[11px] uppercase text-cyan-300 font-semibold">Identity &amp; Storage</div>
@@ -628,6 +677,119 @@ export const NodeOpsDeck: React.FC = () => {
             )}
           </div>
         </div>
+
+        {/* Post-Quantum Node Readiness (XLS-295 / ML-DSA-44) & AlphaNet Sandbox Card */}
+        <div className="hud-panel rounded-xl p-4 space-y-3 border border-violet-500/30">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-violet-300" />
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-[0.15em] text-violet-200">
+                  Post-Quantum Node Readiness (XLS-295 / ML-DSA-44 Dilithium)
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Mainnet uses official <code className="text-cyan-300">{RECOMMENDED_XRPLD_IMAGE}</code> (no custom fork needed); test PQC on AlphaNet or an isolated sandbox.
+                </p>
+              </div>
+            </div>
+            <span
+              className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold border ${
+                pqcReadiness.grade === 'READY'
+                  ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-200'
+                  : pqcReadiness.grade === 'PREPARING'
+                    ? 'bg-cyan-500/15 border-cyan-400/50 text-cyan-200'
+                    : 'bg-amber-500/15 border-amber-400/50 text-amber-200'
+              }`}
+            >
+              PQC SCORE: {pqcReadiness.score}/100 ({pqcReadiness.grade})
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs font-mono">
+            {pqcReadiness.checks.map((chk) => (
+              <div
+                key={chk.id}
+                className={`p-2.5 rounded-lg border ${
+                  chk.status === 'pass'
+                    ? 'bg-emerald-950/20 border-emerald-500/30'
+                    : chk.status === 'warn'
+                      ? 'bg-amber-950/20 border-amber-500/30'
+                      : 'bg-slate-950/80 border-slate-800'
+                }`}
+              >
+                <div className="flex items-center justify-between text-[11px] font-semibold text-white">
+                  <span>{chk.label}</span>
+                  <span
+                    className={
+                      chk.status === 'pass'
+                        ? 'text-emerald-300'
+                        : chk.status === 'warn'
+                          ? 'text-amber-300'
+                          : 'text-cyan-300'
+                    }
+                  >
+                    {chk.status.toUpperCase()}
+                  </span>
+                </div>
+                <div className="text-[10px] text-slate-400 mt-1 leading-relaxed">{chk.detail}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-xs">
+            <button
+              type="button"
+              onClick={() => void connectNetwork('alphanet')}
+              className="px-3 py-1.5 rounded-lg bg-violet-500/20 border border-violet-400/50 text-violet-100 hover:bg-violet-500/30"
+            >
+              Connect AlphaNet (PQC / L1 · ID {ALPHANET_INFO.networkId})
+            </button>
+            <button
+              type="button"
+              disabled={pqcBusy}
+              onClick={() => void handlePreparePqcSandbox()}
+              className="px-3 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/50 text-cyan-100 hover:bg-cyan-500/30 disabled:opacity-50"
+            >
+              {pqcBusy ? 'Preparing Sandbox…' : 'Prepare Isolated PQC Sandbox (5015/6016)'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void connectNetwork('custom', 'ws://127.0.0.1:6016/')}
+              className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 hover:border-cyan-400/50"
+            >
+              Connect Local PQC Sandbox (ws://127.0.0.1:6016)
+            </button>
+          </div>
+
+          {pqcSandboxResult && (
+            <div
+              className={`rounded-lg p-3 font-mono text-[11px] border space-y-1.5 ${
+                pqcSandboxResult.ok
+                  ? 'bg-slate-950/90 border-cyan-500/40 text-slate-200'
+                  : 'bg-rose-950/30 border-rose-500/40 text-rose-200'
+              }`}
+            >
+              {pqcSandboxResult.ok ? (
+                <>
+                  <div className="text-emerald-300 font-semibold">
+                    Isolated `dilithium-full` sandbox staged at: {pqcSandboxResult.sandboxDir}
+                  </div>
+                  <div className="text-slate-400 text-[10px]">
+                    Runs separately on ports <code className="text-cyan-300">127.0.0.1:5015 / 6016</code> (`xrpl-pqc-sandbox`) so your Mainnet node (`xrpl-command-node`) stays untouched:
+                  </div>
+                  <pre className="p-2 rounded bg-black/50 text-[10px] text-cyan-200 overflow-x-auto">
+{`cd "${pqcSandboxResult.sandboxDir}"
+${pqcSandboxResult.buildCommand}
+${pqcSandboxResult.runCommand}`}
+                  </pre>
+                </>
+              ) : (
+                <div>{pqcSandboxResult.error ?? 'Failed to prepare PQC sandbox files.'}</div>
+              )}
+            </div>
+          )}
+        </div>
+        </div>
       )}
 
       {/* SUB-TAB: 1-CLICK DOCKER NODE MANAGER */}
@@ -640,7 +802,7 @@ export const NodeOpsDeck: React.FC = () => {
                   Cross-Platform Docker `xrpld` Node Orchestrator
                 </h3>
                 <p className="text-[11px] text-slate-400">
-                  Provisions `xrpllabsofficial/xrpld:latest` with Admin RPC (`127.0.0.1:5005`) and WS (`127.0.0.1:6006`) bound strictly to loopback.
+                  Provisions official <code className="text-cyan-300">{RECOMMENDED_XRPLD_IMAGE}</code> with Admin RPC (`127.0.0.1:5005`) and WS (`127.0.0.1:6006`) bound strictly to loopback.
                 </p>
               </div>
               <button
@@ -929,12 +1091,35 @@ export const NodeOpsDeck: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Official xrpld image tags"
+                    value={availableDockerImages.includes(dockerImageInput) ? dockerImageInput : ''}
+                    onChange={(e) => {
+                      if (e.target.value) setDockerImageInput(e.target.value);
+                    }}
+                    className="rounded-lg bg-slate-900 border border-slate-700 px-2 py-1.5 text-xs text-cyan-200 focus:outline-none focus:border-cyan-400"
+                  >
+                    {availableDockerImages.map((img) => (
+                      <option key={img} value={img}>
+                        {img}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={fetchingImages}
+                    onClick={() => void handleFetchDockerImages()}
+                    title="Fetch latest published xrplf/xrpld tags from Docker Hub"
+                    className="px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-[11px] text-slate-300 hover:border-cyan-400/50 disabled:opacity-40"
+                  >
+                    {fetchingImages ? 'Fetching…' : 'Fetch Tags'}
+                  </button>
                   <input
                     type="text"
                     value={dockerImageInput}
                     onChange={(e) => setDockerImageInput(e.target.value)}
-                    placeholder="xrplf/xrpld:3.4.1"
-                    className="w-52 rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400"
+                    placeholder={RECOMMENDED_XRPLD_IMAGE}
+                    className="w-48 rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400"
                   />
                   <button
                     type="button"

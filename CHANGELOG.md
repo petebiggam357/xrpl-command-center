@@ -2,6 +2,22 @@
 
 All notable changes to **XRPL Command Center** are documented in this file.
 
+## [0.3.2-beta] - 2026-12-05
+
+### Fixed
+- **Windows `.exe` `write EPIPE` Sidecar Crash & MSVC Static CRT:**
+  - Added static MSVC C-runtime linking (`+crt-static`) in `rust-vault/.cargo/config.toml` so `xrpl-vault-sidecar.exe` runs on clean Windows 10/11 systems without requiring separate VC++ Redistributable DLLs.
+  - Hardened `electron/rustVaultClient.ts` with child `stdin`/`stdout`/`stderr`/`error`/`exit` listeners, fast-fail unavailable detection, and broken-pipe guards, plus a benign `EPIPE` process guard in `electron/main.ts`.
+  - Added automatic graceful fallback in `electron/walletVaultService.ts` so if the Rust sidecar fails or exits unexpectedly on any system, the vault seamlessly falls back to the built-in Node.js `AES-256-GCM + scrypt` encrypted vault instead of crashing or failing to unlock (and updated `scripts/stage-sidecar.mjs` to purge cross-OS binaries from `build/bin`).
+
+### Added
+- **Official `xrplf/xrpld:3.5.0` Default Image & Live Docker Hub Tag Fetcher:**
+  - Updated `electron/dockerNodeService.ts` default image to **`xrplf/xrpld:3.5.0`**, preserved both `/config` (`mountedConfigDir`) and `/var/lib/rippled` (`mountedDataDir`) mounts during in-place upgrades, and added **Fetch Tags** (`docker:listImages`) in **My Node Ops** so operators pick exact published `xrplf/xrpld:<tag>` versions instead of guessing partial tags.
+- **Post-Quantum Ready Node Suite (XLS-295 / ML-DSA-44) & Live XRPL AlphaNet Preset:**
+  - Added **XRPL AlphaNet (`PQC / L1`)** (`wss://alphanet.nerdnest.xyz`, Network ID `21465`) to the Top HUD Network Switcher (`src/shared/networks.ts`), with 1-click **AlphaNet Faucet** support (`https://alphanet.faucet.nerdnest.xyz/accounts`) in `Wallets & DeFi` and AlphaNet explorer links in `src/shared/v027Utils.ts`.
+  - Added pure Post-Quantum Node Readiness engine `src/shared/pqcNodeUtils.ts` (`assessNodePqcReadiness` + `generatePqcSandboxBundle`) and `docker:preparePqcSandbox` IPC, plus the interactive **Post-Quantum Node Readiness (XLS-295 / ML-DSA-44)** panel inside **My Node Ops** auditing `xrpld >= 3.5.0`, storage headroom for ~40× larger Dilithium signatures, loopback/PQ-SSH transport protection, XLS-295 amendment voting, and 1-click isolated `dilithium-full` sandbox generation (`5015`/`6016`, separate from Mainnet).
+- **Verification:** Added `tests/v032PqcNodeAndWindowsFix.test.ts` (6 new unit tests; **129/129** Vitest tests passing across 22 suites).
+
 ## [0.3.1-beta] - 2026-11-29
 
 ### Fixed & Added

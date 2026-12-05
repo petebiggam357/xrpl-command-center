@@ -143,7 +143,7 @@ async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 10_000): Promise
       signal: controller.signal,
       headers: {
         Accept: 'application/json',
-        'User-Agent': 'XRPL-Command-Center/0.3.1-beta',
+        'User-Agent': 'XRPL-Command-Center/0.3.2-beta',
       },
     });
     if (!res.ok) {

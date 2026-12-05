@@ -30,7 +30,7 @@ export type {
   OhlcCandle,
 };
 
-export type NetworkId = 'mainnet' | 'testnet' | 'devnet' | 'custom';
+export type NetworkId = 'mainnet' | 'testnet' | 'devnet' | 'alphanet' | 'custom';
 
 export type NavTab =
   | 'command'
@@ -285,6 +285,7 @@ export interface NodeOpsSnapshot {
   pubkeyNode?: string;
   pubkeyValidator?: string;
   isValidator?: boolean;
+  amendmentBlocked?: boolean;
   ioLatencyMs?: number;
   hostId?: string;
   stateAccounting?: Record<string, { durationUs: string; transitions: string }>;
@@ -340,6 +341,7 @@ export interface DockerNodeStatus {
   storageRoot: string;
   configDir: string;
   dataDir: string;
+  mountedConfigDir?: string;
   mountedDataDir?: string;
   storageInfo?: NodeStorageInfo;
   portsSummary?: string;
@@ -1021,6 +1023,16 @@ export interface XrplDesktopApi {
   dockerInspectStorage: (targetPath?: string) => Promise<NodeStorageInfo>;
   dockerProvisionNode: (req: DockerProvisionRequest) => Promise<{ ok: boolean; message?: string; status?: DockerNodeStatus; error?: string }>;
   dockerUpgradeImage: (targetImage?: string) => Promise<{ ok: boolean; message?: string; status?: DockerNodeStatus; error?: string }>;
+  dockerListImages: () => Promise<{ ok: boolean; images: string[]; recommended: string; error?: string }>;
+  dockerPreparePqcSandbox: () => Promise<{
+    ok: boolean;
+    sandboxDir?: string;
+    dockerfilePath?: string;
+    configPath?: string;
+    buildCommand?: string;
+    runCommand?: string;
+    error?: string;
+  }>;
   dockerLifecycleAction: (action: 'start' | 'stop' | 'restart' | 'remove') => Promise<{ ok: boolean; message?: string; status?: DockerNodeStatus; error?: string }>;
   dockerReadLogs: (tailLines?: number) => Promise<{ ok: boolean; lines: string[]; error?: string }>;
   nodeConfigLoad: (customDir?: string) => Promise<NodeConfigBundle>;

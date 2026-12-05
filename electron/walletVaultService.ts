@@ -1082,11 +1082,33 @@ export class WalletVaultService {
     return clamped;
   }
 
+  private rustSidecar: RustVaultSidecarClient | null = null;
+
   constructor(
     private readonly storageDir: string,
     private readonly osCipher?: OsCipherAdapter,
-    private readonly rustSidecar?: RustVaultSidecarClient | null
-  ) {}
+    rustSidecar?: RustVaultSidecarClient | null
+  ) {
+    this.rustSidecar = rustSidecar ?? null;
+  }
+
+  private isSidecarInfraError(err: unknown): boolean {
+    const msg = err instanceof Error ? err.message : String(err ?? '');
+    return /EPIPE|stdin unavailable|exited unexpectedly|spawn failed|unavailable on this system|write error/i.test(
+      msg
+    );
+  }
+
+  private disableBrokenSidecar(err: unknown): void {
+    const reason = err instanceof Error ? err.message : String(err ?? 'unknown');
+    console.warn(`[WalletVaultService] Disabling broken Rust sidecar, falling back to Node AES-256-GCM vault: ${reason}`);
+    try {
+      this.rustSidecar?.shutdown();
+    } catch {
+      // ignore
+    }
+    this.rustSidecar = null;
+  }
 
   private syncTrackedAddresses(accounts: WalletAccountPublic[]): void {
     this.trackedAddresses.clear();
@@ -1252,14 +1274,26 @@ export class WalletVaultService {
   public async getStatus(): Promise<VaultStatus> {
     await this.ensurePrefsLoaded();
     if (this.rustSidecar) {
-      const st = await this.rustSidecar.getStatus();
-      this.syncTrackedAddresses(st.accounts);
-      this.isUnlocked = Boolean(st.unlocked);
-      return {
-        ...st,
-        autoLockMinutes: this.autoLockMinutes,
-        autoLockAt: st.unlocked ? this.autoLockAt : null,
-      };
+      if (this.rustSidecar.isUnavailable?.()) {
+        this.disableBrokenSidecar(this.rustSidecar.getLastError?.() ?? 'unavailable');
+      } else {
+        try {
+          const st = await this.rustSidecar.getStatus();
+          this.syncTrackedAddresses(st.accounts);
+          this.isUnlocked = Boolean(st.unlocked);
+          return {
+            ...st,
+            autoLockMinutes: this.autoLockMinutes,
+            autoLockAt: st.unlocked ? this.autoLockAt : null,
+          };
+        } catch (err) {
+          if (this.isSidecarInfraError(err)) {
+            this.disableBrokenSidecar(err);
+          } else {
+            throw err;
+          }
+        }
+      }
     }
     const disk = await this.loadDiskFile();
     this.syncTrackedAddresses(disk.accounts);
@@ -1280,21 +1314,29 @@ export class WalletVaultService {
   public async setupVault(passphrase: string): Promise<{ ok: boolean; status?: VaultStatus; error?: string }> {
     await this.ensurePrefsLoaded();
     if (this.rustSidecar) {
-      try {
-        const status = await this.rustSidecar.setupVault(passphrase);
-        this.syncTrackedAddresses(status.accounts);
-        this.isUnlocked = Boolean(status.unlocked);
-        this.touchAutoLock();
-        return {
-          ok: true,
-          status: {
-            ...status,
-            autoLockMinutes: this.autoLockMinutes,
-            autoLockAt: this.autoLockAt,
-          },
-        };
-      } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : 'Rust vault setup failed' };
+      if (this.rustSidecar.isUnavailable?.()) {
+        this.disableBrokenSidecar(this.rustSidecar.getLastError?.() ?? 'unavailable');
+      } else {
+        try {
+          const status = await this.rustSidecar.setupVault(passphrase);
+          this.syncTrackedAddresses(status.accounts);
+          this.isUnlocked = Boolean(status.unlocked);
+          this.touchAutoLock();
+          return {
+            ok: true,
+            status: {
+              ...status,
+              autoLockMinutes: this.autoLockMinutes,
+              autoLockAt: this.autoLockAt,
+            },
+          };
+        } catch (err) {
+          if (this.isSidecarInfraError(err)) {
+            this.disableBrokenSidecar(err);
+          } else {
+            return { ok: false, error: err instanceof Error ? err.message : 'Rust vault setup failed' };
+          }
+        }
       }
     }
     if (!passphrase || passphrase.length < 8) {
@@ -1329,20 +1371,28 @@ export class WalletVaultService {
   public async unlock(passphrase: string): Promise<{ ok: boolean; status?: VaultStatus; error?: string }> {
     await this.ensurePrefsLoaded();
     if (this.rustSidecar) {
-      try {
-        const status = await this.rustSidecar.unlock(passphrase);
-        this.isUnlocked = Boolean(status.unlocked);
-        this.touchAutoLock();
-        return {
-          ok: true,
-          status: {
-            ...status,
-            autoLockMinutes: this.autoLockMinutes,
-            autoLockAt: this.autoLockAt,
-          },
-        };
-      } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : 'Failed to unlock Rust vault' };
+      if (this.rustSidecar.isUnavailable?.()) {
+        this.disableBrokenSidecar(this.rustSidecar.getLastError?.() ?? 'unavailable');
+      } else {
+        try {
+          const status = await this.rustSidecar.unlock(passphrase);
+          this.isUnlocked = Boolean(status.unlocked);
+          this.touchAutoLock();
+          return {
+            ok: true,
+            status: {
+              ...status,
+              autoLockMinutes: this.autoLockMinutes,
+              autoLockAt: this.autoLockAt,
+            },
+          };
+        } catch (err) {
+          if (this.isSidecarInfraError(err)) {
+            this.disableBrokenSidecar(err);
+          } else {
+            return { ok: false, error: err instanceof Error ? err.message : 'Failed to unlock Rust vault' };
+          }
+        }
       }
     }
     try {
@@ -1409,13 +1459,21 @@ export class WalletVaultService {
     error?: string;
   }> {
     if (this.rustSidecar) {
-      try {
-        this.touchAutoLock();
-        const created = await this.rustSidecar.createWallet(label, algorithm);
-        if (created.status) this.syncTrackedAddresses(created.status.accounts);
-        return { ok: true, ...created };
-      } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : 'Rust wallet creation failed' };
+      if (this.rustSidecar.isUnavailable?.()) {
+        this.disableBrokenSidecar(this.rustSidecar.getLastError?.() ?? 'unavailable');
+      } else {
+        try {
+          this.touchAutoLock();
+          const created = await this.rustSidecar.createWallet(label, algorithm);
+          if (created.status) this.syncTrackedAddresses(created.status.accounts);
+          return { ok: true, ...created };
+        } catch (err) {
+          if (this.isSidecarInfraError(err)) {
+            this.disableBrokenSidecar(err);
+          } else {
+            return { ok: false, error: err instanceof Error ? err.message : 'Rust wallet creation failed' };
+          }
+        }
       }
     }
     if (!this.unlockedSeeds) {
@@ -1457,13 +1515,21 @@ export class WalletVaultService {
     seedInput: string
   ): Promise<{ ok: boolean; account?: WalletAccountPublic; status?: VaultStatus; error?: string }> {
     if (this.rustSidecar) {
-      try {
-        this.touchAutoLock();
-        const res = await this.rustSidecar.importSeed(label, seedInput);
-        if (res.status) this.syncTrackedAddresses(res.status.accounts);
-        return { ok: true, ...res };
-      } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : 'Rust seed import failed' };
+      if (this.rustSidecar.isUnavailable?.()) {
+        this.disableBrokenSidecar(this.rustSidecar.getLastError?.() ?? 'unavailable');
+      } else {
+        try {
+          this.touchAutoLock();
+          const res = await this.rustSidecar.importSeed(label, seedInput);
+          if (res.status) this.syncTrackedAddresses(res.status.accounts);
+          return { ok: true, ...res };
+        } catch (err) {
+          if (this.isSidecarInfraError(err)) {
+            this.disableBrokenSidecar(err);
+          } else {
+            return { ok: false, error: err instanceof Error ? err.message : 'Rust seed import failed' };
+          }
+        }
       }
     }
     if (!this.unlockedSeeds) {
@@ -1515,12 +1581,20 @@ export class WalletVaultService {
       return { ok: false, error: 'Invalid XRPL classic r-address.' };
     }
     if (this.rustSidecar) {
-      try {
-        const res = await this.rustSidecar.addWatchOnly(label, addr, isHardwareLedger, derivationPath);
-        if (res.status) this.syncTrackedAddresses(res.status.accounts);
-        return { ok: true, ...res };
-      } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : 'Unable to add watch account' };
+      if (this.rustSidecar.isUnavailable?.()) {
+        this.disableBrokenSidecar(this.rustSidecar.getLastError?.() ?? 'unavailable');
+      } else {
+        try {
+          const res = await this.rustSidecar.addWatchOnly(label, addr, isHardwareLedger, derivationPath);
+          if (res.status) this.syncTrackedAddresses(res.status.accounts);
+          return { ok: true, ...res };
+        } catch (err) {
+          if (this.isSidecarInfraError(err)) {
+            this.disableBrokenSidecar(err);
+          } else {
+            return { ok: false, error: err instanceof Error ? err.message : 'Unable to add watch account' };
+          }
+        }
       }
     }
 
@@ -1548,7 +1622,19 @@ export class WalletVaultService {
 
   public async removeAccount(walletId: string): Promise<VaultStatus> {
     if (this.rustSidecar) {
-      return this.rustSidecar.removeAccount(walletId);
+      if (this.rustSidecar.isUnavailable?.()) {
+        this.disableBrokenSidecar(this.rustSidecar.getLastError?.() ?? 'unavailable');
+      } else {
+        try {
+          return await this.rustSidecar.removeAccount(walletId);
+        } catch (err) {
+          if (this.isSidecarInfraError(err)) {
+            this.disableBrokenSidecar(err);
+          } else {
+            throw err;
+          }
+        }
+      }
     }
     const disk = await this.loadDiskFile();
     const target = disk.accounts.find((a) => a.id === walletId);
@@ -1574,17 +1660,20 @@ export class WalletVaultService {
     if (!isValidClassicAddress(address)) {
       return { ok: false, error: 'Invalid XRPL address.' };
     }
-    if (networkId !== 'testnet' && networkId !== 'devnet') {
+    if (networkId !== 'testnet' && networkId !== 'devnet' && networkId !== 'alphanet') {
       return {
         ok: false,
-        error: 'Faucet funding is only available on XRPL Testnet or Devnet. Switch networks in the top bar first.',
+        error:
+          'Faucet funding is only available on XRPL Testnet, Devnet, or AlphaNet. Switch networks in the top bar first.',
       };
     }
 
     const faucetUrl =
       networkId === 'testnet'
         ? 'https://faucet.altnet.rippletest.net/accounts'
-        : 'https://faucet.devnet.rippletest.net/accounts';
+        : networkId === 'alphanet'
+          ? 'https://alphanet.faucet.nerdnest.xyz/accounts'
+          : 'https://faucet.devnet.rippletest.net/accounts';
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15_000);

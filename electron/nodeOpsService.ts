@@ -173,6 +173,7 @@ export class NodeOpsService {
         pubkeyNode: typeof info.pubkey_node === 'string' ? info.pubkey_node : undefined,
         pubkeyValidator,
         isValidator,
+        amendmentBlocked: Boolean(info.amendment_blocked),
         ioLatencyMs: typeof info.io_latency_ms === 'number' ? info.io_latency_ms : undefined,
         hostId: typeof info.hostid === 'string' ? info.hostid : undefined,
         stateAccounting,

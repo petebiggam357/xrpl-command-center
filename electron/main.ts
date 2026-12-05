@@ -47,9 +47,18 @@ import { WalletVaultService } from './walletVaultService';
 import { XrplStreamManager } from './xrplStream';
 import type { AgentProviderId, LedgerSnapshot } from '../src/shared/types';
 
-const APP_VERSION = '0.3.1-beta';
+const APP_VERSION = '0.3.2-beta';
 const GITHUB_OWNER = 'petebiggam357';
 const GITHUB_REPO = 'xrpl-command-center';
+
+// Prevent benign broken-pipe (EPIPE) child stdio errors on Windows/macOS/Linux from triggering fatal crash dialogs
+process.on('uncaughtException', (err: NodeJS.ErrnoException) => {
+  if (err?.code === 'EPIPE') {
+    console.warn('[main] Ignored benign EPIPE write error:', err.message);
+    return;
+  }
+  console.error('[main uncaughtException]', err);
+});
 const LEDGER_USB_VENDOR_ID = 0x2c97;
 const TREZOR_USB_VENDOR_IDS = new Set([0x1209, 0x534c]);
 const execFileAsync = promisify(execFile);
@@ -741,6 +750,8 @@ function registerIpcHandlers(): void {
   ipcMain.handle('docker:upgradeImage', (_evt, targetImage?: string) =>
     dockerService.upgradeImage(targetImage)
   );
+  ipcMain.handle('docker:listImages', () => dockerService.listAvailableImages());
+  ipcMain.handle('docker:preparePqcSandbox', () => dockerService.preparePqcSandbox());
   ipcMain.handle('docker:lifecycle', (_evt, action: 'start' | 'stop' | 'restart' | 'remove') =>
     dockerService.lifecycleAction(action)
   );

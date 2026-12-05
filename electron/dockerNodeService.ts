@@ -3,6 +3,7 @@ import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { generatePqcSandboxBundle, RECOMMENDED_XRPLD_IMAGE } from '../src/shared/pqcNodeUtils';
 import { generateRippledConfigBundle } from '../src/shared/studioUtils';
 import type {
   DockerNodeStatus,
@@ -13,7 +14,7 @@ import type {
 
 const execFileAsync = promisify(execFile);
 const CONTAINER_NAME = 'xrpl-command-node';
-const DEFAULT_IMAGE = 'xrplf/xrpld:3.4.1';
+const DEFAULT_IMAGE = RECOMMENDED_XRPLD_IMAGE;
 const SETTINGS_FILENAME = 'node-storage-settings.json';
 
 interface NodeStorageSettingsFile {
@@ -235,12 +236,14 @@ export class DockerNodeService {
         const stateObj = (info.State ?? {}) as Record<string, unknown>;
         const configObj = (info.Config ?? {}) as Record<string, unknown>;
         const mounts = (info.Mounts ?? []) as Array<{ Source?: string; Destination?: string }>;
+        const configMount = mounts.find((m) => m.Destination === '/config');
         const dataMount = mounts.find((m) => m.Destination === '/var/lib/rippled');
 
         base.containerExists = true;
         base.containerRunning = Boolean(stateObj.Running);
         base.containerState = String(stateObj.Status ?? 'unknown');
         base.image = String(configObj.Image ?? DEFAULT_IMAGE);
+        base.mountedConfigDir = configMount?.Source;
         base.mountedDataDir = dataMount?.Source;
         base.portsSummary = '127.0.0.1:5005 (Admin RPC), 127.0.0.1:6006 (WS), 0.0.0.0:51235 (Peer)';
       }
@@ -438,7 +441,7 @@ export class DockerNodeService {
       return { ok: false, error: 'Invalid Docker image name/tag format.', status };
     }
 
-    const configDir = this.defaultConfigDir;
+    const configDir = status.mountedConfigDir || this.defaultConfigDir;
     const dataDir = status.mountedDataDir || this.activeDataDir;
 
     try {
@@ -484,6 +487,99 @@ export class DockerNodeService {
         ok: false,
         error: err instanceof Error ? err.message : `Failed to upgrade container to ${image}`,
         status: await this.getStatus(),
+      };
+    }
+  }
+
+  public async listAvailableImages(): Promise<{
+    ok: boolean;
+    images: string[];
+    recommended: string;
+    error?: string;
+  }> {
+    const fallback = ['xrplf/xrpld:3.5.0', 'xrplf/xrpld:3.4.1', 'xrplf/xrpld:3.4.0'];
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8_000);
+    try {
+      const res = await fetch(
+        'https://hub.docker.com/v2/repositories/xrplf/xrpld/tags/?page_size=20',
+        {
+          signal: controller.signal,
+          headers: { Accept: 'application/json' },
+        }
+      );
+      if (!res.ok) {
+        throw new Error(`Docker Hub HTTP ${res.status}`);
+      }
+      const data = (await res.json()) as { results?: Array<{ name?: string }> };
+      const tags = (data.results ?? [])
+        .map((r) => String(r.name ?? '').trim())
+        .filter((tag) => /^\d+\.\d+\.\d+(-[a-zA-Z0-9._-]+)?$/.test(tag));
+
+      if (tags.length === 0) {
+        return { ok: true, images: fallback, recommended: DEFAULT_IMAGE };
+      }
+
+      // Sort stable semver releases before custom/rc tags, highest version first
+      tags.sort((a, b) => {
+        const aPre = a.includes('-');
+        const bPre = b.includes('-');
+        if (aPre !== bPre) return aPre ? 1 : -1;
+        const pa = a.split('-')[0].split('.').map(Number);
+        const pb = b.split('-')[0].split('.').map(Number);
+        for (let i = 0; i < 3; i++) {
+          if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pb[i] ?? 0) - (pa[i] ?? 0);
+        }
+        return b.localeCompare(a);
+      });
+
+      const images = tags.map((t) => `xrplf/xrpld:${t}`);
+      const recommended = images.find((img) => !img.includes('-')) ?? images[0] ?? DEFAULT_IMAGE;
+      return { ok: true, images, recommended };
+    } catch (err) {
+      return {
+        ok: false,
+        images: fallback,
+        recommended: DEFAULT_IMAGE,
+        error: err instanceof Error ? err.message : 'Unable to fetch xrplf/xrpld tags',
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  public async preparePqcSandbox(): Promise<{
+    ok: boolean;
+    sandboxDir?: string;
+    dockerfilePath?: string;
+    configPath?: string;
+    buildCommand?: string;
+    runCommand?: string;
+    error?: string;
+  }> {
+    await this.ensureSettingsLoaded();
+    const sandboxDir = path.join(this.activeStorageRoot, 'pqc-sandbox');
+    const dockerfilePath = path.join(sandboxDir, 'Dockerfile');
+    const configPath = path.join(sandboxDir, 'rippled.cfg');
+    try {
+      const bundle = generatePqcSandboxBundle('dilithium-full');
+      await fs.mkdir(sandboxDir, { recursive: true });
+      await Promise.all([
+        fs.writeFile(dockerfilePath, bundle.dockerfile, 'utf8'),
+        fs.writeFile(configPath, bundle.rippledCfg, 'utf8'),
+      ]);
+      return {
+        ok: true,
+        sandboxDir,
+        dockerfilePath,
+        configPath,
+        buildCommand: bundle.buildCommand,
+        runCommand: bundle.runCommand,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to write PQC sandbox files',
       };
     }
   }

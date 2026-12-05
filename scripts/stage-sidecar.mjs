@@ -2,11 +2,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const binName = process.platform === 'win32' ? 'xrpl-vault-sidecar.exe' : 'xrpl-vault-sidecar';
+const staleOtherName = process.platform === 'win32' ? 'xrpl-vault-sidecar' : 'xrpl-vault-sidecar.exe';
 const srcPath = path.resolve('rust-vault', 'target', 'release', binName);
 const destDir = path.resolve('build', 'bin');
 const destPath = path.join(destDir, binName);
+const staleOtherPath = path.join(destDir, staleOtherName);
 
 fs.mkdirSync(destDir, { recursive: true });
+
+// Avoid bundling cross-OS binaries into extraResources
+if (fs.existsSync(staleOtherPath)) {
+  try {
+    fs.unlinkSync(staleOtherPath);
+  } catch {
+    // ignore
+  }
+}
 
 if (fs.existsSync(srcPath)) {
   fs.copyFileSync(srcPath, destPath);
