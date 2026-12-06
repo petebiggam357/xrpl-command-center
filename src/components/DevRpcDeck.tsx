@@ -3,6 +3,7 @@ import {
   Check,
   Clock,
   Copy,
+  Cpu,
   History,
   Play,
   RefreshCw,
@@ -19,6 +20,7 @@ import {
   shortenAddress,
 } from '../shared/xrplCodec';
 import { useCommandStore } from '../store/useCommandStore';
+import { AlphaContractStudio } from './AlphaContractStudio';
 
 interface RpcHistoryEntry {
   id: string;
@@ -64,13 +66,14 @@ function loadRpcHistory(): RpcHistoryEntry[] {
 
 export const DevRpcDeck: React.FC = () => {
   const streamStatus = useCommandStore((s) => s.streamStatus);
+  const connectNetwork = useCommandStore((s) => s.connectNetwork);
   const latestLedger = useCommandStore((s) => s.ledgers[0]);
   const inspectQuery = useCommandStore((s) => s.inspectQuery);
   const vaultAccounts = useCommandStore((s) => s.vaultStatus.accounts);
   const selectedWalletId = useCommandStore((s) => s.selectedWalletId);
   const activeWallet = vaultAccounts.find((a) => a.id === selectedWalletId) ?? vaultAccounts[0] ?? null;
 
-  const [mode, setMode] = useState<'rpc' | 'timemachine'>('rpc');
+  const [mode, setMode] = useState<'rpc' | 'timemachine' | 'alphanet'>('rpc');
 
   // JSON-RPC Playground state
   const [command, setCommand] = useState<string>(RPC_PLAYGROUND_PRESETS[0].command);
@@ -115,6 +118,13 @@ export const DevRpcDeck: React.FC = () => {
     setCommand(found.command);
     setParamsText(JSON.stringify(found.params, null, 2));
     setRpcError(null);
+  };
+
+  const loadIntoRpcConsole = (cmd: string, params: Record<string, unknown>) => {
+    setCommand(cmd);
+    setParamsText(JSON.stringify(params, null, 2));
+    setRpcError(null);
+    setMode('rpc');
   };
 
   const executeRpc = async (overrideCmd?: string, overrideParamsText?: string) => {
@@ -292,7 +302,7 @@ export const DevRpcDeck: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setMode('rpc')}
@@ -317,10 +327,30 @@ export const DevRpcDeck: React.FC = () => {
             <Rewind className="w-3.5 h-3.5" />
             Ledger Time Machine
           </button>
+          <button
+            type="button"
+            onClick={() => setMode('alphanet')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono border transition-colors ${
+              mode === 'alphanet'
+                ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+            }`}
+          >
+            <Cpu className="w-3.5 h-3.5" />
+            AlphaNet L1 Contracts
+          </button>
         </div>
       </div>
 
-      {mode === 'rpc' ? (
+      {mode === 'alphanet' ? (
+        <AlphaContractStudio
+          activeWalletAddress={activeWallet?.address ?? null}
+          currentEndpoint={streamStatus.endpoint}
+          currentNetworkId={streamStatus.networkId}
+          onSwitchToAlphaNet={() => connectNetwork('alphanet')}
+          onLoadIntoRpcConsole={loadIntoRpcConsole}
+        />
+      ) : mode === 'rpc' ? (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
           {/* Left: Presets + Request Editor + History */}
           <div className="xl:col-span-5 space-y-4">
