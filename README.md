@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/petebiggam357/xrpl-command-center/releases"><img src="https://img.shields.io/badge/version-v0.3.2--beta-38bdf8?style=for-the-badge" alt="Version" /></a>
+  <a href="https://petebiggam357.github.io/xrpl-command-center/"><img src="https://img.shields.io/badge/project%20page-GitHub%20Pages-0ea5e9?style=for-the-badge" alt="Project Page" /></a>
   <a href="#cross-platform-packaging"><img src="https://img.shields.io/badge/platforms-Linux%20%E2%80%A2%20Windows%20%E2%80%A2%20macOS-34d399?style=for-the-badge" alt="Platforms" /></a>
   <a href="#security--vault-architecture"><img src="https://img.shields.io/badge/security-Rust%20Argon2id%20%E2%80%A2%20PQC%20%E2%80%A2%20MCP-a78bfa?style=for-the-badge" alt="Security" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-64748b?style=for-the-badge" alt="License" /></a>

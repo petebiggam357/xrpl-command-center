@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>XRPL Command Center — Desktop Mission Control for the XRP Ledger (v0.3.2-beta)</title>
+  <meta name="description" content="Open-source cross-platform Electron + React + Rust desktop mission control for the XRP Ledger: 60fps telemetry, 3D consensus globe, encrypted Rust Argon2id vault, Pro DEX charts, Docker xrpld 3.5.0 node manager, AlphaNet & XLS-295 Post-Quantum readiness, and built-in loopback MCP server." />
+  <link rel="icon" type="image/svg+xml" href="logo.svg" />
+  <style>
+    :root {
+      --bg:#020617;
+      --surface:#0f172a;
+      --card:#111c33;
+      --border:#1e293b;
+      --text:#f8fafc;
+      --muted:#94a3b8;
+      --sky:#38bdf8;
+      --emerald:#34d399;
+      --violet:#a78bfa;
+      --amber:#f59e0b;
+    }
+    * { box-sizing:border-box; }
+    html { scroll-behavior:smooth; }
+    body {
+      margin:0;
+      font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+      background:radial-gradient(circle at 85% 0%, rgba(56,189,248,.10), transparent 36%),
+                 radial-gradient(circle at 12% 18%, rgba(52,211,153,.08), transparent 32%),
+                 var(--bg);
+      color:var(--text);
+      line-height:1.6;
+    }
+    .wrap { max-width:1100px; margin:0 auto; padding:28px 20px 72px; }
+    nav {
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:16px;
+      padding-bottom:24px;
+      border-bottom:1px solid var(--border);
+      flex-wrap:wrap;
+    }
+    .logo-row {
+      display:flex;
+      align-items:center;
+      gap:12px;
+      text-decoration:none;
+      color:var(--text);
+      font-weight:800;
+      font-size:18px;
+      letter-spacing:-.01em;
+    }
+    .logo-row img { width:38px; height:38px; }
+    .nav-links { display:flex; gap:18px; align-items:center; flex-wrap:wrap; }
+    .nav-links a { color:var(--muted); text-decoration:none; font-weight:600; font-size:14px; }
+    .nav-links a:hover { color:var(--sky); }
+
+    .hero { padding:52px 0 32px; text-align:center; }
+    .pill {
+      display:inline-block;
+      padding:5px 14px;
+      border-radius:999px;
+      background:#0c2a44;
+      border:1px solid rgba(56,189,248,.35);
+      color:#7dd3fc;
+      font-size:12px;
+      font-weight:700;
+      letter-spacing:.05em;
+      text-transform:uppercase;
+    }
+    h1 {
+      font-size:clamp(32px,5.2vw,54px);
+      line-height:1.1;
+      margin:18px auto 14px;
+      max-width:880px;
+      letter-spacing:-.02em;
+    }
+    .grad {
+      background:linear-gradient(90deg, var(--sky), var(--emerald));
+      -webkit-background-clip:text;
+      -webkit-text-fill-color:transparent;
+    }
+    .sub {
+      color:var(--muted);
+      font-size:18px;
+      max-width:760px;
+      margin:0 auto 28px;
+    }
+    .cta-row {
+      display:flex;
+      gap:12px;
+      justify-content:center;
+      flex-wrap:wrap;
+      margin-bottom:24px;
+    }
+    .btn {
+      display:inline-block;
+      padding:12px 22px;
+      border-radius:10px;
+      font-weight:700;
+      text-decoration:none;
+      border:1px solid #334155;
+      color:var(--text);
+      background:var(--surface);
+      transition:transform .12s ease, border-color .15s ease;
+    }
+    .btn:hover { transform:translateY(-1px); border-color:var(--sky); }
+    .btn.primary { background:linear-gradient(90deg, var(--sky), var(--emerald)); color:#02131f; border-color:transparent; }
+    .btn.amber { background:var(--amber); color:#1c1917; border-color:var(--amber); }
+
+    .banner-box {
+      margin:18px auto 0;
+      max-width:960px;
+      border-radius:18px;
+      overflow:hidden;
+      border:1px solid var(--border);
+      box-shadow:0 24px 60px rgba(0,0,0,.45);
+    }
+    .banner-box img { display:block; width:100%; height:auto; }
+
+    .stats {
+      display:grid;
+      grid-template-columns:repeat(auto-fit,minmax(145px,1fr));
+      gap:12px;
+      margin:34px 0 12px;
+    }
+    .stat {
+      background:var(--card);
+      border:1px solid var(--border);
+      border-radius:12px;
+      padding:16px;
+      text-align:center;
+    }
+    .stat strong { display:block; font-size:26px; color:var(--sky); }
+    .stat span { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+
+    h2 { font-size:26px; margin:50px 0 10px; letter-spacing:-.01em; }
+    .sec-lead { color:var(--muted); margin:0 0 18px; font-size:15px; }
+
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:16px; }
+    .card {
+      background:var(--card);
+      border:1px solid var(--border);
+      border-radius:14px;
+      padding:20px;
+    }
+    .card .tag {
+      display:inline-block;
+      font-size:11px;
+      font-weight:700;
+      text-transform:uppercase;
+      letter-spacing:.05em;
+      color:var(--emerald);
+      margin-bottom:6px;
+    }
+    .card h3 { margin:0 0 8px; font-size:17px; color:var(--text); }
+    .card p { margin:0; color:var(--muted); font-size:14px; }
+
+    .tour-wrap {
+      background:var(--surface);
+      border:1px solid var(--border);
+      border-radius:16px;
+      padding:14px;
+      margin-bottom:18px;
+    }
+    .tour-wrap video, .tour-wrap img {
+      width:100%;
+      border-radius:10px;
+      display:block;
+      background:#000;
+    }
+
+    .shot-grid {
+      display:grid;
+      grid-template-columns:repeat(auto-fit,minmax(240px,1fr));
+      gap:14px;
+    }
+    .shot {
+      background:var(--surface);
+      border:1px solid var(--border);
+      border-radius:12px;
+      overflow:hidden;
+      cursor:pointer;
+      transition:border-color .15s ease, transform .15s ease;
+    }
+    .shot:hover { border-color:var(--sky); transform:translateY(-2px); }
+    .shot img { width:100%; aspect-ratio:16/10; object-fit:cover; display:block; }
+    .shot figcaption { padding:10px 12px; font-size:13px; font-weight:600; color:var(--text); }
+    .shot small { display:block; font-weight:400; color:var(--muted); font-size:12px; margin-top:2px; }
+
+    .dl-grid {
+      display:grid;
+      grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+      gap:12px;
+      margin-top:16px;
+    }
+    .dl-card {
+      background:var(--surface);
+      border:1px solid var(--border);
+      border-radius:12px;
+      padding:16px;
+      text-decoration:none;
+      color:var(--text);
+      display:flex;
+      flex-direction:column;
+      gap:6px;
+      transition:border-color .15s ease;
+    }
+    .dl-card:hover { border-color:var(--emerald); }
+    .dl-card .os { font-weight:800; color:var(--emerald); }
+    .dl-card .meta { font-size:12px; color:#cbd5e1; }
+    .dl-card .file { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; color:var(--muted); word-break:break-all; }
+
+    pre {
+      background:var(--surface);
+      border:1px solid var(--border);
+      border-radius:12px;
+      padding:16px;
+      overflow:auto;
+      font-size:13px;
+      color:#e2e8f0;
+      margin-top:16px;
+    }
+
+    .notice {
+      margin-top:44px;
+      padding:18px;
+      border-radius:12px;
+      background:#0f172a;
+      border:1px solid var(--border);
+      color:var(--muted);
+      font-size:13px;
+    }
+    footer {
+      margin-top:32px;
+      text-align:center;
+      color:var(--muted);
+      font-size:13px;
+    }
+    footer a { color:var(--sky); text-decoration:none; }
+
+    /* Lightbox */
+    .lightbox {
+      position:fixed;
+      inset:0;
+      background:rgba(2,6,23,.90);
+      display:none;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+      z-index:999;
+    }
+    .lightbox.open { display:flex; }
+    .lightbox-inner { max-width:1180px; width:100%; text-align:center; }
+    .lightbox img { max-width:100%; max-height:82vh; border-radius:12px; border:1px solid #334155; }
+    .lightbox p { color:#e2e8f0; margin:12px 0 0; font-size:14px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <a class="logo-row" href="#">
+        <img src="logo.svg" alt="XRPL Command Center Logo" />
+        <span>XRPL Command Center</span>
+      </a>
+      <div class="nav-links">
+        <a href="#downloads">Downloads</a>
+        <a href="#tour">Tour &amp; Screenshots</a>
+        <a href="#features">What's Inside</a>
+        <a href="#pqc-node">Node &amp; PQC</a>
+        <a href="https://github.com/petebiggam357/xrpl-command-center" target="_blank" rel="noopener">GitHub Repo</a>
+      </div>
+    </nav>
+
+    <section class="hero">
+      <span class="pill">Open Source • v0.3.2-beta • Linux / Windows / macOS • Local-First</span>
+      <h1>Mission Control for the <span class="grad">XRP Ledger</span></h1>
+      <p class="sub">
+        A sovereign desktop cockpit built with Electron, React, and a Rust Argon2id signing vault — uniting 60fps consensus telemetry, 3D holographic globe, Pro DEX charts, official <code>xrplf/xrpld:3.5.0</code> Docker node ops, XLS-295 Post-Quantum readiness, and a built-in loopback MCP server.
+      </p>
+      <div class="cta-row">
+        <a id="smart-dl" class="btn primary" href="https://github.com/petebiggam357/xrpl-command-center/releases/tag/v0.3.2-beta">Download v0.3.2-beta</a>
+        <a class="btn amber" href="#tour">Watch Tour &amp; Screenshots</a>
+        <a class="btn" href="https://github.com/petebiggam357/xrpl-command-center" target="_blank" rel="noopener">View on GitHub</a>
+      </div>
+      <div class="banner-box">
+        <img src="banner.svg" alt="XRPL Command Center Hero Banner" />
+      </div>
+    </section>
+
+    <section class="stats">
+      <div class="stat"><strong>3.5.0</strong><span>Official xrpld</span></div>
+      <div class="stat"><strong>14</strong><span>Local MCP Tools</span></div>
+      <div class="stat"><strong>129</strong><span>Vitest Tests</span></div>
+      <div class="stat"><strong>3 OS</strong><span>Native Installers</span></div>
+      <div class="stat"><strong>XLS-295</strong><span>PQC Node Audit</span></div>
+      <div class="stat"><strong>100%</strong><span>Local Keys</span></div>
+    </section>
+
+    <section id="downloads">
+      <h2>Native Desktop Installers (v0.3.2-beta)</h2>
+      <p class="sec-lead">
+        Zero cloud custody, zero telemetry tracking. Includes static MSVC runtime on Windows, atomic in-place `.AppImage` self-updates on Linux, and SHA-256 verification manifests.
+      </p>
+      <div class="dl-grid">
+        <a class="dl-card" href="https://github.com/petebiggam357/xrpl-command-center/releases/download/v0.3.2-beta/XRPL-Command-Center-0.3.2-beta-linux-x86_64.AppImage">
+          <span class="os">Linux Portable (.AppImage)</span>
+          <span class="meta">Ubuntu / Debian / Fedora • 112 MB</span>
+          <span class="file">XRPL-Command-Center-0.3.2-beta-linux-x86_64.AppImage</span>
+        </a>
+        <a class="dl-card" href="https://github.com/petebiggam357/xrpl-command-center/releases/download/v0.3.2-beta/XRPL-Command-Center-0.3.2-beta-win-x64-setup.exe">
+          <span class="os">Windows 10 &amp; 11 Setup (.exe)</span>
+          <span class="meta">NSIS Installer • Static CRT • 84 MB</span>
+          <span class="file">XRPL-Command-Center-0.3.2-beta-win-x64-setup.exe</span>
+        </a>
+        <a class="dl-card" href="https://github.com/petebiggam357/xrpl-command-center/releases/download/v0.3.2-beta/XRPL-Command-Center-0.3.2-beta-win-x64-portable.exe">
+          <span class="os">Windows Portable (.exe)</span>
+          <span class="meta">No-Install Binary • 84 MB</span>
+          <span class="file">XRPL-Command-Center-0.3.2-beta-win-x64-portable.exe</span>
+        </a>
+        <a class="dl-card" href="https://github.com/petebiggam357/xrpl-command-center/releases/download/v0.3.2-beta/XRPL-Command-Center-0.3.2-beta-mac-arm64.dmg">
+          <span class="os">macOS Apple Silicon (.dmg)</span>
+          <span class="meta">M1 / M2 / M3 / M4 • 112 MB</span>
+          <span class="file">XRPL-Command-Center-0.3.2-beta-mac-arm64.dmg</span>
+        </a>
+      </div>
+
+      <pre><code># Or run from source (Node.js 20+ &amp; Rust toolchain):
+git clone https://github.com/petebiggam357/xrpl-command-center.git
+cd xrpl-command-center
+npm install
+npm run dev
+
+# Verify release checksums:
+sha256sum -c SHA256SUMS-linux.txt</code></pre>
+    </section>
+
+    <section id="tour">
+      <h2>Product Tour &amp; Live Interface Screenshots</h2>
+      <p class="sec-lead">Click any screenshot below to inspect full resolution.</p>
+
+      <div class="tour-wrap">
+        <video controls muted playsinline poster="media/screenshots/01-command-deck.png">
+          <source src="media/xrpl-command-center-promo.mp4" type="video/mp4" />
+          <img src="media/xrpl-command-center-tour.gif" alt="XRPL Command Center Animated Tour" />
+        </video>
+      </div>
+
+      <div class="shot-grid">
+        <figure class="shot" onclick="openLightbox('media/screenshots/01-command-deck.png','Command Deck — 60fps Live Ledger Telemetry, TPS, Fee Pressure &amp; Validator Consensus')">
+          <img src="media/screenshots/01-command-deck.png" alt="Command Deck" loading="lazy" />
+          <figcaption>1. Command Deck<small>60fps ledger stream, TPS, fee pressure &amp; health</small></figcaption>
+        </figure>
+        <figure class="shot" onclick="openLightbox('media/screenshots/02-wallets-defi.png','Wallets &amp; Vault — Rust Argon2id Encrypted Vault, Hardware Signing &amp; Post-Quantum Exposure Audit')">
+          <img src="media/screenshots/02-wallets-defi.png" alt="Wallets and DeFi" loading="lazy" />
+          <figcaption>2. Rust Vault &amp; Wallets<small>Argon2id + AES-256-GCM, Ledger/Xaman &amp; PQ audit</small></figcaption>
+        </figure>
+        <figure class="shot" onclick="openLightbox('media/screenshots/03-3d-globe.png','3D Holographic Globe — Real-Time Validator Nodes, Photon Arcs &amp; Shockwave Rings')">
+          <img src="media/screenshots/03-3d-globe.png" alt="3D Consensus Globe" loading="lazy" />
+          <figcaption>3. 3D Consensus Globe<small>Fresnel atmosphere, validator beacons &amp; live tx arcs</small></figcaption>
+        </figure>
+        <figure class="shot" onclick="openLightbox('media/screenshots/04-tokens-dex-amm.png','Tokens, Pro DEX Charts &amp; AMM — Candles/Heikin-Ashi, EMA/Bollinger/RSI/MACD &amp; 100k+ Token Discovery')">
+          <img src="media/screenshots/04-tokens-dex-amm.png" alt="Tokens, Pro DEX and AMM" loading="lazy" />
+          <figcaption>4. Pro DEX, Tokens &amp; AMM<small>OHLCV charts, indicators &amp; full-ledger token search</small></figcaption>
+        </figure>
+        <figure class="shot" onclick="openLightbox('media/screenshots/05-nft-studio.png','XLS-20 NFT Studio — Mint, Burn, Brokered Offers &amp; Collection Explorer')">
+          <img src="media/screenshots/05-nft-studio.png" alt="XLS-20 NFT Studio" loading="lazy" />
+          <figcaption>5. XLS-20 NFT Studio<small>Native NFT minting, offers &amp; royalty controls</small></figcaption>
+        </figure>
+        <figure class="shot" onclick="openLightbox('media/screenshots/06-vaults-lending.png','Institutional &amp; Vaults — XLS-65 Single-Asset Vaults, XLS-66 Lending, DID, Credentials &amp; MPTokens')">
+          <img src="media/screenshots/06-vaults-lending.png" alt="Vaults and Institutional Lending" loading="lazy" />
+          <figcaption>6. Vaults &amp; Institutional<small>XLS-65/66 lending, MPTokens, DID &amp; Clawback</small></figcaption>
+        </figure>
+        <figure class="shot" onclick="openLightbox('media/screenshots/07-node-ops.png','My Node Ops — Official xrplf/xrpld:3.5.0 Docker Provisioning, Live Tag Picker &amp; XLS-295 PQC Readiness')">
+          <img src="media/screenshots/07-node-ops.png" alt="My Node Ops and Docker" loading="lazy" />
+          <figcaption>7. My Node Ops &amp; PQC<small>xrplf/xrpld:3.5.0 Docker manager &amp; XLS-295 radar</small></figcaption>
+        </figure>
+        <figure class="shot" onclick="openLightbox('media/screenshots/08-xrpl-academy-animations.png','XRPL Academy — 12 Interactive Lessons &amp; 6 Live Protocol Animations including Post-Quantum Security')">
+          <img src="media/screenshots/08-xrpl-academy-animations.png" alt="XRPL Academy Animations" loading="lazy" />
+          <figcaption>8. XRPL Academy<small>12 lessons + 6 interactive protocol animations</small></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="features">
+      <h2>Built for Operators, Builders &amp; Sovereign Holders</h2>
+      <div class="grid">
+        <div class="card">
+          <span class="tag">Telemetry &amp; 3D</span>
+          <h3>60fps Live Consensus Deck</h3>
+          <p>Real-time WebSocket ledger feeds across Mainnet, Testnet, Devnet, AlphaNet, and your local node — paired with a Three.js holographic validator globe.</p>
+        </div>
+        <div class="card">
+          <span class="tag">Zero-Trust Custody</span>
+          <h3>Rust Argon2id Vault Sidecar</h3>
+          <p>Private seeds stay encrypted on disk in a SHA-512 sealed <code>.xrplvault</code> with strict privacy curtain, auto-lock timer, Ledger USB, and Xaman QR signing.</p>
+        </div>
+        <div class="card">
+          <span class="tag">DeFi &amp; Markets</span>
+          <h3>Pro DEX Charts &amp; Token Discovery</h3>
+          <p>Candles, Heikin-Ashi, EMA/SMA, Bollinger Bands, VWAP, RSI, and MACD alongside 100k+ XRPLMeta token search, AMM pools, and 1-click Token Launcher.</p>
+        </div>
+        <div class="card">
+          <span class="tag">AI Co-Pilot</span>
+          <h3>Built-In Loopback MCP Server</h3>
+          <p>Expose 14 tiered XRPL tools over <code>127.0.0.1:18490/mcp</code> to Claude, Antigravity, or Cursor with explicit human confirmation before any signing action.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="pqc-node">
+      <h2>Official <code>xrplf/xrpld:3.5.0</code> Node Ops &amp; Post-Quantum Readiness</h2>
+      <div class="grid">
+        <div class="card">
+          <span class="tag">Docker Node Manager</span>
+          <h3>1-Click Official Image Upgrades</h3>
+          <p>Provision or upgrade your local full-history or pruned NuDB node directly from official <code>xrplf/xrpld</code> Docker Hub tags while preserving host <code>/config</code> and <code>/data</code> mounts.</p>
+        </div>
+        <div class="card">
+          <span class="tag">AlphaNet Preset</span>
+          <h3>Live PQC &amp; L1 Smart Contracts</h3>
+          <p>Switch instantly to XRPL AlphaNet (<code>wss://alphanet.nerdnest.xyz</code>, Network ID <code>21465</code>) with built-in faucet funding and XRPLF Explorer links.</p>
+        </div>
+        <div class="card">
+          <span class="tag">XLS-295 / ML-DSA-44</span>
+          <h3>Post-Quantum Node Suite</h3>
+          <p>Audit your running node for amendment readiness, monitor XLS-295 Dilithium voting, and generate an isolated local <code>dilithium-full</code> PQC sandbox (<code>127.0.0.1:5015</code>) without touching Mainnet.</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="notice">
+      <strong>Security &amp; Independence Notice:</strong> XRPL Command Center is an independent, community-built open-source desktop application. It is <strong>not</strong> an official product of Ripple Labs or the XRP Ledger Foundation. All private keys remain encrypted locally on your device — never share your vault password or family seeds.
+    </div>
+
+    <footer>
+      MIT License •
+      <a href="https://github.com/petebiggam357/xrpl-command-center" target="_blank" rel="noopener">petebiggam357/xrpl-command-center</a> •
+      <a href="https://github.com/petebiggam357/xrpl-command-center/releases/tag/v0.3.2-beta" target="_blank" rel="noopener">v0.3.2-beta Releases</a>
+    </footer>
+  </div>
+
+  <div id="lightbox" class="lightbox" onclick="closeLightbox()">
+    <div class="lightbox-inner" onclick="event.stopPropagation()">
+      <img id="lb-img" src="" alt="" />
+      <p id="lb-cap"></p>
+    </div>
+  </div>
+
+  <script>
+    function openLightbox(src, caption) {
+      document.getElementById('lb-img').src = src;
+      document.getElementById('lb-cap').textContent = caption;
+      document.getElementById('lightbox').classList.add('open');
+    }
+    function closeLightbox() {
+      document.getElementById('lightbox').classList.remove('open');
+    }
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeLightbox();
+    });
+    (function () {
+      const ua = navigator.userAgent.toLowerCase();
+      const btn = document.getElementById('smart-dl');
+      const base = "https://github.com/petebiggam357/xrpl-command-center/releases/download/v0.3.2-beta";
+      if (ua.includes('win')) {
+        btn.href = base + "/XRPL-Command-Center-0.3.2-beta-win-x64-setup.exe";
+        btn.textContent = "Download for Windows (.exe)";
+      } else if (ua.includes('mac')) {
+        btn.href = base + "/XRPL-Command-Center-0.3.2-beta-mac-arm64.dmg";
+        btn.textContent = "Download for macOS (.dmg)";
+      } else if (ua.includes('linux')) {
+        btn.href = base + "/XRPL-Command-Center-0.3.2-beta-linux-x86_64.AppImage";
+        btn.textContent = "Download for Linux (.AppImage)";
+      }
+    })();
+  </script>
+</body>
+</html>
