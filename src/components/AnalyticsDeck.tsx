@@ -333,7 +333,7 @@ export const AnalyticsDeck: React.FC = () => {
               <span className="text-slate-400 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
                 Installed Release:{' '}
-                <strong className="text-white">v{trayState?.currentVersion ?? '0.3.3-beta'}</strong>
+                <strong className="text-white">v{trayState?.currentVersion ?? '0.4.0-beta'}</strong>
               </span>
               <div className="flex items-center gap-1.5">
                 <button

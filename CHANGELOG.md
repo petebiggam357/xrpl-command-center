@@ -2,6 +2,25 @@
 
 All notable changes to **XRPL Command Center** are documented in this file.
 
+## [0.4.0-beta] - 2026-12-06
+
+### Added
+- **Unified Portfolio P&L Equity Curve & Real-Time Alerts/Watchlist (`Analytics & Tray`):**
+  - Added pure analytics/alert engine `src/shared/portfolioAlertsUtils.ts` covering multi-wallet valuation (spendable XRP, locked reserves/escrows, IOUs, AMM LP `03...` tokens), 24h/7d/30d P&L equity curve + max drawdown, and rule evaluation (whale moves, XRPL amendment `>= 80%` voting, local `xrpld` peer drop / `amendment_blocked`, DEX order fills).
+  - Added `PortfolioPnlPanel.tsx` (responsive inline SVG equity curve with 24H/7D/30D selector, hover inspection, net worth KPIs, allocation bar, and Vault Locked guard) and `AlertsWatchlistPanel.tsx` (rule toggles/thresholds, localStorage-persisted watched addresses, safe Notification test button, and triggered alerts feed) wired into `AnalyticsDeck.tsx`.
+- **Pro DEX Chart Order Overlays, Click-to-Price Limit Bar & CLOB+AMM Slippage Guard (`Tokens & DEX`):**
+  - Added `src/shared/dexOrderOverlayUtils.ts` mapping open CLOB/wallet/draft limit orders to chart Y-coordinates, snapping click positions to clean tick-aligned limit prices, simulating combined CLOB + XLS-30 AMM hybrid pathfinding slippage (bps, effective rate, AMM vs CLOB split), and building XRPL `OfferCreate` payloads.
+  - Upgraded `DexChartPanel.tsx` with toggleable labeled horizontal order lines, click-to-pick limit price on the chart canvas, and an inline **Quick Limit Order & Slippage Guard** bar beneath the chart.
+- **XRPL AlphaNet L1 Smart Contract Studio (`XLS-101 WASM`, inside `RPC Console & Time Machine`):**
+  - Added `src/shared/alphaContractsUtils.ts` and `AlphaContractStudio.tsx` integrated into `DevRpcDeck.tsx` (zero extra sidebar tabs) with curated WASM starter templates (`Counter`, `Escrow Guard`, `Token Vault`), hex/WASM magic validation, `ContractCreate` & `ContractCall` JSON builders with `NetworkID: 21465` injection, fee/computation-unit estimation, 1-click **Switch to AlphaNet (ID 21465)** & **Open AlphaNet Faucet**, and **Load into RPC Console** handoff.
+- **Dual-Container PQC Node Dashboard & Rust ML-DSA-44 (`XLS-295`) Key Lab (`My Node Ops`):**
+  - Extended `electron/dockerNodeService.ts` + IPC (`docker:pqcStatus`, `docker:pqcAction`, `docker:pqcLogs`) to manage the isolated `xrpl-pqc-sandbox` container (`127.0.0.1:5015/6016`) independently alongside `xrpl-command-node` (`5005/6006`), surfaced in a compact Dual-Container status card in `NodeOpsDeck.tsx`.
+  - Added `rust-vault/src/pqc_lab.rs` (`pqc_benchmark` JSON-RPC + `--pqc-benchmark` CLI) and `vault:pqcBenchmark` IPC benchmarking native `ed25519-dalek` alongside NIST FIPS 204 ML-DSA-44 payload sizes (`1312 B` pk / `2560 B` sk / `2420 B` sig, clearly labeled `simulated-fips204`), with a compact **Post-Quantum Key Lab (ML-DSA-44)** card in `NodeOpsDeck.tsx`.
+- **Guarded AI Co-Pilot Playbooks, Zero-Install Web Demo & CI Reliability Hardening:**
+  - Added 4 read-first guarded playbooks in `src/shared/agentPlaybooks.ts` wired into `AgentMcpDrawer.tsx` (**1-Click Guarded Playbooks** strip).
+  - Added `scripts/build-web-demo.mjs` publishing the Vite web bundle to `docs/demo/` with relative `./` paths, updated `docs/index.html` with a **Launch Live Web Demo** CTA, and hardened `.github/workflows/build.yml` with `fail-fast: false` and `timeout-minutes: 45`.
+- **Verification:** Added 5 new test suites (`v040PortfolioAlerts`, `v040DexTrading`, `v040AlphaContracts`, `v040PqcDualNode`, `v040PlaybooksAndDemo`) — **176/176** Vitest tests passing across **27** suites + **3/3** Rust vault tests passing.
+
 ## [0.3.3-beta] - 2026-12-06
 
 ### Added
