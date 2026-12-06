@@ -424,7 +424,6 @@ export class DockerNodeService {
             `${sandboxDataDir}:/var/lib/rippled-pqc`,
             image,
             '--standalone',
-            '-a',
             '--conf',
             '/config/rippled.cfg',
           ],

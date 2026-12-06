@@ -234,7 +234,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
   && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /src/build/rippled /usr/local/bin/xrpld-pqc
 EXPOSE 5015 6016
-ENTRYPOINT ["/usr/local/bin/xrpld-pqc", "--standalone", "-a", "--conf", "/config/rippled.cfg"]
+ENTRYPOINT ["/usr/local/bin/xrpld-pqc", "--standalone", "--conf", "/config/rippled.cfg"]
 `;
 
   const rippledCfg = `# XRPL Command Center — Isolated Standalone PQC Sandbox (XLS-295 / Dilithium)
