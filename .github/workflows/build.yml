@@ -12,6 +12,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -28,6 +29,7 @@ jobs:
 
   package:
     needs: verify
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -51,10 +53,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build:rust
-      - run: ${{ matrix.cmd }}
+      - name: Package native desktop installer
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: ${{ matrix.cmd }}
       - name: Generate SHA-256 checksums
         shell: bash
         run: |
+          set -euo pipefail
           cd release
           if [ "${{ runner.os }}" = "Linux" ]; then
             sha256sum *.AppImage > SHA256SUMS-linux.txt

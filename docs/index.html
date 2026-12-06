@@ -106,6 +106,7 @@
     }
     .btn:hover { transform:translateY(-1px); border-color:var(--sky); }
     .btn.primary { background:linear-gradient(90deg, var(--sky), var(--emerald)); color:#02131f; border-color:transparent; }
+    .btn.demo { background:linear-gradient(90deg, #10b981, #06b6d4); color:#02131f; border-color:transparent; box-shadow:0 0 24px rgba(16,185,129,.28); }
     .btn.amber { background:var(--amber); color:#1c1917; border-color:var(--amber); }
 
     .banner-box {
@@ -264,6 +265,7 @@
         <span>XRPL Command Center</span>
       </a>
       <div class="nav-links">
+        <a href="demo/index.html">Live Web Demo</a>
         <a href="#downloads">Downloads</a>
         <a href="#tour">Tour &amp; Screenshots</a>
         <a href="#features">What's Inside</a>
@@ -273,13 +275,14 @@
     </nav>
 
     <section class="hero">
-      <span class="pill">Open Source • v0.3.3-beta • Linux / Windows / macOS • Local-First</span>
+      <span class="pill">Open Source • v0.4.0-beta Ready • Linux / Windows / macOS • Local-First</span>
       <h1>Mission Control for the <span class="grad">XRP Ledger</span></h1>
       <p class="sub">
-        A sovereign desktop cockpit built with Electron, React, and a Rust Argon2id signing vault — uniting 60fps consensus telemetry, 3D holographic globe, Pro DEX charts, official <code>xrplf/xrpld:3.5.0</code> Docker node ops, XLS-295 Post-Quantum readiness, and a built-in loopback MCP server.
+        A sovereign desktop cockpit built with Electron, React, and a Rust Argon2id signing vault — uniting 60fps consensus telemetry, 3D holographic globe, Pro DEX charts, official <code>xrplf/xrpld:3.5.0</code> Docker node ops, XLS-295 Post-Quantum readiness, 1-click guarded AI Co-Pilot playbooks, and a zero-install live web preview.
       </p>
       <div class="cta-row">
-        <a id="smart-dl" class="btn primary" href="https://github.com/petebiggam357/xrpl-command-center/releases/tag/v0.3.3-beta">Download v0.3.3-beta</a>
+        <a class="btn demo" href="demo/index.html">Launch Live Web Demo</a>
+        <a id="smart-dl" class="btn primary" href="https://github.com/petebiggam357/xrpl-command-center/releases/tag/v0.3.3-beta">Download Desktop App</a>
         <a class="btn amber" href="#tour">Watch Tour &amp; Screenshots</a>
         <a class="btn" href="https://github.com/petebiggam357/xrpl-command-center" target="_blank" rel="noopener">View on GitHub</a>
       </div>
@@ -401,9 +404,14 @@ sha256sum -c SHA256SUMS-linux.txt</code></pre>
           <p>Candles, Heikin-Ashi, EMA/SMA, Bollinger Bands, VWAP, RSI, and MACD alongside 100k+ XRPLMeta token search, AMM pools, and 1-click Token Launcher.</p>
         </div>
         <div class="card">
-          <span class="tag">AI Co-Pilot</span>
-          <h3>Built-In Loopback MCP Server</h3>
-          <p>Expose 14 tiered XRPL tools over <code>127.0.0.1:18490/mcp</code> to Claude, Antigravity, or Cursor with explicit human confirmation before any signing action.</p>
+          <span class="tag">AI Co-Pilot • v0.4.0-beta</span>
+          <h3>Guarded Playbooks &amp; Loopback MCP</h3>
+          <p>Run 1-click read-first playbooks (PQC &amp; trustline audit, Docker node diagnostics, AMM yield vs. IL scan, AlphaNet ID 21465 quickstart) or connect Claude/Cursor over <code>127.0.0.1:18490/mcp</code> with human confirmation before any write.</p>
+        </div>
+        <div class="card">
+          <span class="tag">Zero-Install Preview • v0.4.0-beta</span>
+          <h3>Static Web Demo &amp; Hardened CI</h3>
+          <p>Explore the live cockpit instantly in your browser via <a href="demo/index.html" style="color:var(--sky);text-decoration:none;font-weight:600;">demo/index.html</a>, backed by hardened Linux, Windows, and macOS release pipelines.</p>
         </div>
       </div>
     </section>

@@ -16,12 +16,18 @@ import {
   Server,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Terminal,
   Trash2,
   X,
   XCircle,
 } from 'lucide-react';
 import { getXrplBridge } from '../services/xrplBridge';
+import {
+  AGENT_PLAYBOOKS,
+  renderPlaybookPrompt,
+  type AgentPlaybook,
+} from '../shared/agentPlaybooks';
 import {
   AGENT_PROVIDER_PRESETS,
   buildMcpClientConfigJson,
@@ -63,6 +69,7 @@ export const AgentMcpDrawer: React.FC = () => {
   ]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [showPlaybooks, setShowPlaybooks] = useState(true);
 
   // MCP Server UI state
   const [portInput, setPortInput] = useState('18490');
@@ -140,6 +147,15 @@ export const AgentMcpDrawer: React.FC = () => {
     } finally {
       setSending(false);
     }
+  };
+
+  const handleRunPlaybook = (playbook: AgentPlaybook) => {
+    if (sending) return;
+    const prompt = renderPlaybookPrompt(playbook);
+    setInput(prompt);
+    void handleSend(prompt).then(() => {
+      setInput('');
+    });
   };
 
   const updateMcp = async (patch: {
@@ -309,6 +325,51 @@ export const AgentMcpDrawer: React.FC = () => {
                 <Lock className="w-2.5 h-2.5" />
                 {vaultStatus.unlocked ? 'Vault Open' : 'Vault Locked'}
               </span>
+            </div>
+
+            {/* 1-Click Guarded Playbooks Strip (Strictly Read-First) */}
+            <div className="px-3.5 py-2 border-b border-slate-800/80 bg-slate-950/65 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPlaybooks((v) => !v)}
+                  className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-emerald-300 hover:text-emerald-200"
+                >
+                  <Sparkles className="w-3 h-3 text-cyan-300" />
+                  <span>1-Click Guarded Playbooks ({AGENT_PLAYBOOKS.length})</span>
+                  <span className="text-slate-500">{showPlaybooks ? '▲' : '▼'}</span>
+                </button>
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-400/30 text-[9px] font-mono text-emerald-300">
+                  <ShieldCheck className="w-2.5 h-2.5" />
+                  Read-First • Confirm Writes
+                </span>
+              </div>
+              {showPlaybooks && (
+                <div className="grid grid-cols-2 gap-1.5">
+                  {AGENT_PLAYBOOKS.map((pb) => (
+                    <button
+                      key={pb.id}
+                      type="button"
+                      disabled={sending}
+                      onClick={() => handleRunPlaybook(pb)}
+                      title={`${pb.description}\nTools: ${pb.requiredTools.join(', ')}`}
+                      className="text-left p-2 rounded-lg bg-slate-900/90 border border-slate-800 hover:border-cyan-400/50 hover:bg-slate-900 disabled:opacity-45 transition-colors group"
+                    >
+                      <div className="flex items-center justify-between gap-1 mb-0.5">
+                        <span className="px-1.5 py-0.25 rounded bg-cyan-500/15 border border-cyan-400/30 text-[9px] font-mono text-cyan-200 truncate">
+                          {pb.badge}
+                        </span>
+                        <span className="text-[8px] font-mono uppercase text-emerald-400/90 shrink-0">
+                          RO
+                        </span>
+                      </div>
+                      <div className="text-[11px] font-medium text-slate-100 group-hover:text-cyan-200 leading-snug line-clamp-2">
+                        {pb.title}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Messages */}
