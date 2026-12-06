@@ -54,7 +54,9 @@ pub struct PqcComparisonMetrics {
     pub signature_size_ratio: f64,
     pub tx_envelope_overhead_bytes: usize,
     pub tx_envelope_size_ratio: f64,
+    #[serde(rename = "maxTxPer1MbLedgerEd25519")]
     pub max_tx_per_1mb_ledger_ed25519: usize,
+    #[serde(rename = "maxTxPer1MbLedgerMlDsa44")]
     pub max_tx_per_1mb_ledger_ml_dsa44: usize,
 }
 

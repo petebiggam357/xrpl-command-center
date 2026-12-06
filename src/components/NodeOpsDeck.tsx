@@ -889,7 +889,7 @@ ${pqcSandboxResult.runCommand}`}
                     {pqcBenchResult.ed25519.publicKeyBytes}B pk · {pqcBenchResult.ed25519.signatureBytes}B sig
                   </div>
                   <div className="text-[10px] text-slate-400">
-                    Tx envelope: <span className="text-slate-200">{pqcBenchResult.ed25519.txEnvelopeBytes} B</span> · ~{pqcBenchResult.comparison.maxTxPer1MbLedgerEd25519.toLocaleString()} tx/MB
+                    Tx envelope: <span className="text-slate-200">{pqcBenchResult.ed25519?.txEnvelopeBytes ?? 0} B</span> · ~{(pqcBenchResult.comparison?.maxTxPer1MbLedgerEd25519 ?? 0).toLocaleString()} tx/MB
                   </div>
                   <div className="text-[10px] text-cyan-300">
                     Keygen {pqcBenchResult.ed25519.avgKeygenUs}µs · Sign {pqcBenchResult.ed25519.avgSignUs}µs · Verify {pqcBenchResult.ed25519.avgVerifyUs}µs
@@ -902,7 +902,7 @@ ${pqcSandboxResult.runCommand}`}
                     {pqcBenchResult.mlDsa44.publicKeyBytes}B pk · {pqcBenchResult.mlDsa44.signatureBytes}B sig
                   </div>
                   <div className="text-[10px] text-slate-400">
-                    Tx envelope: <span className="text-slate-200">{pqcBenchResult.mlDsa44.txEnvelopeBytes} B</span> · ~{pqcBenchResult.comparison.maxTxPer1MbLedgerMlDsa44.toLocaleString()} tx/MB
+                    Tx envelope: <span className="text-slate-200">{pqcBenchResult.mlDsa44?.txEnvelopeBytes ?? 0} B</span> · ~{(pqcBenchResult.comparison?.maxTxPer1MbLedgerMlDsa44 ?? 0).toLocaleString()} tx/MB
                   </div>
                   <div className="text-[10px] text-violet-300">
                     SK: {pqcBenchResult.mlDsa44.secretKeyBytes}B · Sim Acct: {shortenAddress(pqcBenchResult.mlDsa44.simulatedAccountId, 8, 6)}
@@ -912,7 +912,7 @@ ${pqcSandboxResult.runCommand}`}
                 <div className="rounded-lg bg-slate-950/90 border border-cyan-500/30 p-3 space-y-1">
                   <div className="text-[10px] uppercase text-cyan-300">Post-Quantum Delta</div>
                   <div className="text-sm font-bold text-amber-200">
-                    +{pqcBenchResult.comparison.txEnvelopeOverheadBytes.toLocaleString()} B / tx ({pqcBenchResult.comparison.txEnvelopeSizeRatio}×)
+                    +{(pqcBenchResult.comparison?.txEnvelopeOverheadBytes ?? 0).toLocaleString()} B / tx ({pqcBenchResult.comparison?.txEnvelopeSizeRatio ?? 0}×)
                   </div>
                   <div className="text-[10px] text-slate-400">
                     PubKey: <span className="text-slate-200">{pqcBenchResult.comparison.publicKeySizeRatio}×</span> · Sig: <span className="text-slate-200">{pqcBenchResult.comparison.signatureSizeRatio}×</span>
