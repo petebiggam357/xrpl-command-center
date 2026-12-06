@@ -20,6 +20,10 @@ import type { HudThemeId, SqliteAnalyticsSummary, TrayAndUpdaterSettings } from 
 import { computeAssetAllocation } from '../shared/v020Utils';
 import { shortenAddress } from '../shared/xrplCodec';
 import { useCommandStore } from '../store/useCommandStore';
+import { AlertsWatchlistPanel } from './AlertsWatchlistPanel';
+import { PortfolioPnlPanel } from './PortfolioPnlPanel';
+
+type AnalyticsSubSection = 'all' | 'portfolio' | 'alerts' | 'system';
 
 export const AnalyticsDeck: React.FC = () => {
   const inspectQuery = useCommandStore((s) => s.inspectQuery);
@@ -42,6 +46,7 @@ export const AnalyticsDeck: React.FC = () => {
   const [showAdvancedUpdater, setShowAdvancedUpdater] = useState(false);
   const [tokenInput, setTokenInput] = useState('');
   const [updaterActionNote, setUpdaterActionNote] = useState<string | null>(null);
+  const [activeSection, setActiveSection] = useState<AnalyticsSubSection>('all');
   const chartCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const allocation = useMemo(
@@ -122,7 +127,7 @@ export const AnalyticsDeck: React.FC = () => {
     grad.addColorStop(1, 'rgba(34, 211, 238, 0.01)');
     ctx.fillStyle = grad;
     ctx.fill();
-  }, [summary]);
+  }, [summary, activeSection]);
 
   const handleExport = async (kind: 'transactions' | 'ledgers') => {
     const res = await getXrplBridge().analyticsExportCsv(kind);
@@ -133,8 +138,50 @@ export const AnalyticsDeck: React.FC = () => {
     }
   };
 
+  const showPortfolio = activeSection === 'all' || activeSection === 'portfolio';
+  const showAlerts = activeSection === 'all' || activeSection === 'alerts';
+  const showSystem = activeSection === 'all' || activeSection === 'system';
+
   return (
     <div className="space-y-4">
+      {/* v0.4.0-beta Analytics Section Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-2 hud-panel rounded-xl px-3.5 py-2.5 font-mono">
+        <div className="text-[11px] uppercase tracking-[0.14em] text-slate-400">
+          Analytics, Portfolio P&amp;L &amp; Alerts Hub
+        </div>
+        <div className="inline-flex flex-wrap gap-1">
+          {(
+            [
+              { id: 'all', label: 'All Overview' },
+              { id: 'portfolio', label: 'Portfolio P&L' },
+              { id: 'alerts', label: 'Alerts & Watchlist' },
+              { id: 'system', label: 'SQLite, Tax & System' },
+            ] as Array<{ id: AnalyticsSubSection; label: string }>
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveSection(tab.id)}
+              className={`px-2.5 py-1 rounded-lg text-[11px] border transition-colors ${
+                activeSection === tab.id
+                  ? 'bg-cyan-500/20 border-cyan-400/55 text-cyan-100'
+                  : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-white'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* v0.4.0-beta Unified Portfolio P&L Equity Curve */}
+      {showPortfolio && <PortfolioPnlPanel />}
+
+      {/* v0.4.0-beta Real-Time Alerts & Watchlist */}
+      {showAlerts && <AlertsWatchlistPanel />}
+
+      {showSystem && (
+        <>
       {/* Header & KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 font-mono">
         <div className="hud-panel rounded-xl p-3.5">
@@ -719,6 +766,8 @@ export const AnalyticsDeck: React.FC = () => {
           </div>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 };
