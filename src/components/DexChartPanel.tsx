@@ -3,9 +3,15 @@ import {
   Activity,
   BarChart3,
   CandlestickChart,
+  Check,
+  Code2,
+  Copy,
+  Crosshair,
   RefreshCw,
   RotateCcw,
+  ShieldAlert,
   TrendingUp,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -24,8 +30,20 @@ import {
   type MarketOhlcResponse,
   type OhlcCandle,
 } from '../shared/chartIndicators';
+import {
+  buildOfferCreateDraftJson,
+  extractAmmSnapshotFromReport,
+  extractWalletOrdersForPair,
+  mapOrdersToChartOverlays,
+  simulateClobAmmSlippage,
+  snapChartYToLimitPrice,
+  type ChartLimitOrder,
+  type ChartPriceScale,
+  type OrderSide,
+} from '../shared/dexOrderOverlayUtils';
 import type { PriceAlertRule, TokenOnLedgerReport, TokenRecord } from '../shared/types';
 import { formatCompactNumber } from '../shared/xrplCodec';
+import { useCommandStore } from '../store/useCommandStore';
 
 interface DexChartPanelProps {
   selectedToken: TokenRecord | null;
@@ -65,6 +83,17 @@ export const DexChartPanel: React.FC<DexChartPanelProps> = ({
   const [showVolume, setShowVolume] = useState(true);
   const [showRsi, setShowRsi] = useState(true);
   const [showMacd, setShowMacd] = useState(true);
+  const [showOrderOverlays, setShowOrderOverlays] = useState(true);
+
+  // Quick Limit Order & Slippage Guard state
+  const [draftSide, setDraftSide] = useState<OrderSide>('buy');
+  const [draftLimitPriceInput, setDraftLimitPriceInput] = useState('');
+  const [draftSizeInput, setDraftSizeInput] = useState('100');
+  const [draftStaged, setDraftStaged] = useState(false);
+  const [showOfferJson, setShowOfferJson] = useState(false);
+  const [copiedOfferFeedback, setCopiedOfferFeedback] = useState(false);
+
+  const walletPortfolio = useCommandStore((s) => s.walletPortfolio);
 
   const [ohlcData, setOhlcData] = useState<MarketOhlcResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -80,19 +109,32 @@ export const DexChartPanel: React.FC<DexChartPanelProps> = ({
   const mainCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const rsiCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const macdCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const dragStateRef = useRef<{ active: boolean; startX: number; startPan: number }>({
+  const dragStateRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    startPan: number;
+    movedPx: number;
+  }>({
     active: false,
     startX: 0,
+    startY: 0,
     startPan: 0,
+    movedPx: 0,
   });
 
   // Automatically switch to token/XRP whenever user selects a new token
   useEffect(() => {
     if (selectedToken) {
       setPairMode('token-xrp');
+      setDraftSizeInput('1000');
     } else {
       setPairMode('xrp-usd');
+      setDraftSizeInput('100');
     }
+    setDraftLimitPriceInput('');
+    setDraftStaged(false);
+    setShowOfferJson(false);
   }, [selectedToken?.id]);
 
   // Observe responsive container width
@@ -202,38 +244,27 @@ export const DexChartPanel: React.FC<DexChartPanelProps> = ({
   }, [computed.rawCandles.length, hoverIdx]);
 
   const activeCandle = activeIdx !== null ? computed.rawCandles[activeIdx] : null;
+  const lastCandleClose =
+    computed.rawCandles.length > 0 ? computed.rawCandles[computed.rawCandles.length - 1].close : null;
+  const baseSymbol = pairMode === 'token-xrp' && selectedToken ? selectedToken.currency : 'XRP';
   const quoteSymbol = ohlcData?.quoteSymbol ?? (pairMode === 'token-xrp' && selectedToken ? 'XRP' : 'USD');
   const pricePrefix = quoteSymbol === 'USD' ? '$' : '';
   const priceSuffix = quoteSymbol === 'USD' ? '' : ` ${quoteSymbol}`;
 
   const PAD_LEFT = 14;
   const PAD_RIGHT = 74;
+  const MAIN_HEIGHT = 300;
+  const PAD_TOP = 16;
+  const PAD_BOTTOM = 24;
 
-  // Render Main Price + Overlay + Volume Canvas
-  useEffect(() => {
-    const canvas = mainCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const w = containerWidth;
-    const h = 300;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.floor(w * dpr);
-    canvas.height = Math.floor(h * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-
+  // Shared visible price scale + max volume (used by both canvas render & click-to-price snapping)
+  const mainChartMetrics = useMemo(() => {
     const { start, end, count } = sliceBounds;
-    if (count === 0) return;
+    if (count === 0) return null;
 
-    const padTop = 16;
-    const padBottom = 24;
-    const pw = Math.max(80, w - PAD_LEFT - PAD_RIGHT);
     const volHeight = showVolume ? 52 : 0;
-    const priceHeight = Math.max(90, h - padTop - padBottom - volHeight - (showVolume ? 6 : 0));
+    const priceHeight = Math.max(90, MAIN_HEIGHT - PAD_TOP - PAD_BOTTOM - volHeight - (showVolume ? 6 : 0));
 
-    // Determine visible min/max price across candles & active overlays
     let minP = Infinity;
     let maxP = -Infinity;
     let maxVol = 0;
@@ -285,7 +316,7 @@ export const DexChartPanel: React.FC<DexChartPanelProps> = ({
       }
     }
 
-    if (!Number.isFinite(minP) || !Number.isFinite(maxP)) return;
+    if (!Number.isFinite(minP) || !Number.isFinite(maxP)) return null;
     if (maxP === minP) {
       maxP *= 1.01;
       minP *= 0.99;
@@ -293,6 +324,190 @@ export const DexChartPanel: React.FC<DexChartPanelProps> = ({
     const padRange = (maxP - minP) * 0.07;
     minP = Math.max(0, minP - padRange);
     maxP += padRange;
+
+    const scale: ChartPriceScale = {
+      minPrice: minP,
+      maxPrice: maxP,
+      padTop: PAD_TOP,
+      priceHeight,
+    };
+
+    return { scale, volHeight, maxVol };
+  }, [
+    sliceBounds,
+    computed.displayCandles,
+    computed.bb,
+    computed.ema9,
+    computed.ema21,
+    computed.ema50,
+    computed.sma20,
+    computed.vwap,
+    showVolume,
+    showBollinger,
+    showEma921,
+    showEma50,
+    showSma20,
+    showVwap,
+  ]);
+
+  const parsedDraftPrice = useMemo(() => {
+    const n = Number(draftLimitPriceInput);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }, [draftLimitPriceInput]);
+
+  const parsedDraftSize = useMemo(() => {
+    const n = Number(draftSizeInput);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }, [draftSizeInput]);
+
+  // Combine user's open wallet offers, live CLOB top levels, and staged draft limit order
+  const chartOrders = useMemo<ChartLimitOrder[]>(() => {
+    const list: ChartLimitOrder[] = [];
+
+    if (walletPortfolio?.offers?.length) {
+      list.push(...extractWalletOrdersForPair(walletPortfolio.offers, baseSymbol, quoteSymbol));
+    }
+
+    if (pairMode === 'token-xrp' && tokenOnLedgerReport) {
+      for (const bid of tokenOnLedgerReport.bids.slice(0, 2)) {
+        list.push({
+          id: `clob-bid-${bid.price}-${bid.account}`,
+          side: 'buy',
+          price: bid.price,
+          amount: bid.size,
+          account: bid.account,
+          source: 'clob',
+        });
+      }
+      for (const ask of tokenOnLedgerReport.asks.slice(0, 2)) {
+        list.push({
+          id: `clob-ask-${ask.price}-${ask.account}`,
+          side: 'sell',
+          price: ask.price,
+          amount: ask.size,
+          account: ask.account,
+          source: 'clob',
+        });
+      }
+    }
+
+    if (parsedDraftPrice !== null) {
+      list.push({
+        id: 'user-draft-limit',
+        side: draftSide,
+        price: parsedDraftPrice,
+        amount: parsedDraftSize,
+        source: 'draft',
+      });
+    }
+
+    return list;
+  }, [
+    walletPortfolio?.offers,
+    baseSymbol,
+    quoteSymbol,
+    pairMode,
+    tokenOnLedgerReport,
+    parsedDraftPrice,
+    draftSide,
+    parsedDraftSize,
+  ]);
+
+  const mappedOrderOverlays = useMemo(() => {
+    if (!mainChartMetrics || !showOrderOverlays) return [];
+    return mapOrdersToChartOverlays(chartOrders, mainChartMetrics.scale, {
+      pricePrefix,
+      maxOverlays: 14,
+    });
+  }, [mainChartMetrics, showOrderOverlays, chartOrders, pricePrefix]);
+
+  const ammSnapshot = useMemo(
+    () => (pairMode === 'token-xrp' ? extractAmmSnapshotFromReport(tokenOnLedgerReport) : null),
+    [pairMode, tokenOnLedgerReport]
+  );
+
+  // Live combined CLOB + AMM slippage preview for the Quick Limit Order & Slippage Guard bar
+  const slippagePreview = useMemo(() => {
+    const bids = pairMode === 'token-xrp' && tokenOnLedgerReport ? tokenOnLedgerReport.bids : [];
+    const asks = pairMode === 'token-xrp' && tokenOnLedgerReport ? tokenOnLedgerReport.asks : [];
+    return simulateClobAmmSlippage({
+      side: draftSide,
+      baseSize: parsedDraftSize,
+      limitPrice: parsedDraftPrice ?? undefined,
+      referenceMidPrice: lastCandleClose ?? xrpUsdSpot ?? undefined,
+      bids,
+      asks,
+      amm: ammSnapshot,
+    });
+  }, [
+    pairMode,
+    tokenOnLedgerReport,
+    draftSide,
+    parsedDraftSize,
+    parsedDraftPrice,
+    lastCandleClose,
+    xrpUsdSpot,
+    ammSnapshot,
+  ]);
+
+  const offerCreatePayload = useMemo(() => {
+    const effectiveLimit = parsedDraftPrice ?? lastCandleClose ?? 0;
+    return buildOfferCreateDraftJson({
+      account: walletPortfolio?.address,
+      side: draftSide,
+      baseCurrency: pairMode === 'token-xrp' && selectedToken ? selectedToken.currencyRaw || selectedToken.currency : 'XRP',
+      baseIssuer: pairMode === 'token-xrp' && selectedToken ? selectedToken.issuer : undefined,
+      quoteCurrency: quoteSymbol,
+      limitPrice: effectiveLimit,
+      baseSize: parsedDraftSize,
+      orderMode: 'limit',
+    });
+  }, [
+    parsedDraftPrice,
+    lastCandleClose,
+    walletPortfolio?.address,
+    draftSide,
+    pairMode,
+    selectedToken,
+    quoteSymbol,
+    parsedDraftSize,
+  ]);
+
+  const handleStageAndCopyOffer = useCallback(() => {
+    if (!parsedDraftPrice && lastCandleClose) {
+      setDraftLimitPriceInput(String(lastCandleClose));
+    }
+    setDraftStaged(true);
+    const jsonText = JSON.stringify(offerCreatePayload, null, 2);
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(jsonText).catch(() => {});
+    }
+    setCopiedOfferFeedback(true);
+    window.setTimeout(() => setCopiedOfferFeedback(false), 2200);
+  }, [parsedDraftPrice, lastCandleClose, offerCreatePayload]);
+
+  // Render Main Price + Overlay + Volume Canvas
+  useEffect(() => {
+    const canvas = mainCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const w = containerWidth;
+    const h = MAIN_HEIGHT;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const { start, end, count } = sliceBounds;
+    if (count === 0 || !mainChartMetrics) return;
+
+    const { scale, volHeight, maxVol } = mainChartMetrics;
+    const { minPrice: minP, maxPrice: maxP, padTop, priceHeight } = scale;
+    const padBottom = PAD_BOTTOM;
+    const pw = Math.max(80, w - PAD_LEFT - PAD_RIGHT);
 
     const stepX = pw / count;
     const xOf = (globalIdx: number) => PAD_LEFT + (globalIdx - start + 0.5) * stepX;
@@ -500,6 +715,78 @@ export const DexChartPanel: React.FC<DexChartPanelProps> = ({
       }
     }
 
+    // Open CLOB Limit Orders, Wallet Offers & Staged Draft Limit Price Lines
+    if (showOrderOverlays && mappedOrderOverlays.length > 0) {
+      const usedLabelYs: number[] = [];
+      for (const ov of mappedOrderOverlays) {
+        if (!ov.inRange) continue;
+        const oy = ov.y;
+        const isBuy = ov.order.side === 'buy';
+        const isDraft = ov.order.source === 'draft';
+        const isWallet = ov.order.source === 'wallet';
+
+        ctx.save();
+        if (isDraft) {
+          ctx.setLineDash([6, 4]);
+          ctx.strokeStyle = isBuy ? '#22d3ee' : '#fbbf24';
+          ctx.lineWidth = 1.6;
+        } else if (isWallet) {
+          ctx.setLineDash([]);
+          ctx.strokeStyle = isBuy ? 'rgba(16, 185, 129, 0.9)' : 'rgba(244, 63, 94, 0.9)';
+          ctx.lineWidth = 1.3;
+        } else {
+          ctx.setLineDash([2, 4]);
+          ctx.strokeStyle = isBuy ? 'rgba(16, 185, 129, 0.45)' : 'rgba(244, 63, 94, 0.45)';
+          ctx.lineWidth = 1;
+        }
+        ctx.beginPath();
+        ctx.moveTo(PAD_LEFT, oy);
+        ctx.lineTo(w - PAD_RIGHT, oy);
+        ctx.stroke();
+        ctx.restore();
+
+        // Compute non-overlapping label Y
+        let pillY = oy - 13;
+        if (pillY < padTop + 2) pillY = oy + 2;
+        for (const prevY of usedLabelYs) {
+          if (Math.abs(pillY - prevY) < 14) {
+            pillY = prevY + 14;
+          }
+        }
+        if (pillY + 13 <= padTop + priceHeight) {
+          usedLabelYs.push(pillY);
+          ctx.font = '9px "JetBrains Mono", monospace';
+          const textW = Math.ceil(ctx.measureText(ov.label).width);
+          const pillW = Math.min(pw - 12, textW + 10);
+          ctx.fillStyle = isDraft
+            ? isBuy
+              ? 'rgba(8, 145, 178, 0.92)'
+              : 'rgba(217, 119, 6, 0.92)'
+            : isWallet
+              ? isBuy
+                ? 'rgba(5, 150, 105, 0.92)'
+                : 'rgba(225, 29, 72, 0.92)'
+              : isBuy
+                ? 'rgba(6, 78, 59, 0.85)'
+                : 'rgba(136, 19, 55, 0.85)';
+          ctx.fillRect(PAD_LEFT + 6, pillY, pillW, 13);
+          ctx.fillStyle = '#f8fafc';
+          ctx.textAlign = 'left';
+          ctx.fillText(ov.label, PAD_LEFT + 11, pillY + 9.5);
+        }
+
+        // Right-axis highlight pill for user's draft limit price
+        if (isDraft) {
+          ctx.fillStyle = isBuy ? '#0891b2' : '#d97706';
+          ctx.fillRect(w - PAD_RIGHT + 2, oy - 9, PAD_RIGHT - 4, 18);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '10px "JetBrains Mono", monospace';
+          ctx.textAlign = 'left';
+          ctx.fillText(`${pricePrefix}${formatChartPrice(ov.order.price)}`, w - PAD_RIGHT + 6, oy + 3);
+        }
+      }
+    }
+
     // Current Last Price horizontal reference line + right-axis pill
     const lastCandle = computed.rawCandles[computed.rawCandles.length - 1];
     if (lastCandle) {
@@ -566,6 +853,9 @@ export const DexChartPanel: React.FC<DexChartPanelProps> = ({
     showBollinger,
     showVwap,
     showVolume,
+    showOrderOverlays,
+    mappedOrderOverlays,
+    mainChartMetrics,
     hoverIdx,
     hoverYRatio,
     priceAlerts,
@@ -758,7 +1048,7 @@ export const DexChartPanel: React.FC<DexChartPanelProps> = ({
     }
   }, [showMacd, containerWidth, computed.macd, sliceBounds, hoverIdx]);
 
-  // Pointer handlers for crosshair, drag-to-pan, and wheel zoom
+  // Pointer handlers for crosshair, drag-to-pan, click-to-price, and wheel zoom
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const relX = e.clientX - rect.left;
@@ -767,10 +1057,14 @@ export const DexChartPanel: React.FC<DexChartPanelProps> = ({
 
     if (dragStateRef.current.active && sliceBounds.count > 0) {
       const dx = e.clientX - dragStateRef.current.startX;
-      const barsMoved = Math.round((dx / pw) * sliceBounds.count);
-      const maxPan = Math.max(0, computed.rawCandles.length - sliceBounds.count);
-      setPanOffset(Math.max(0, Math.min(maxPan, dragStateRef.current.startPan + barsMoved)));
-      return;
+      const dy = e.clientY - dragStateRef.current.startY;
+      dragStateRef.current.movedPx = Math.max(dragStateRef.current.movedPx, Math.abs(dx) + Math.abs(dy));
+      if (dragStateRef.current.movedPx >= 5) {
+        const barsMoved = Math.round((dx / pw) * sliceBounds.count);
+        const maxPan = Math.max(0, computed.rawCandles.length - sliceBounds.count);
+        setPanOffset(Math.max(0, Math.min(maxPan, dragStateRef.current.startPan + barsMoved)));
+        return;
+      }
     }
 
     if (sliceBounds.count === 0) return;
@@ -782,21 +1076,52 @@ export const DexChartPanel: React.FC<DexChartPanelProps> = ({
       setHoverIdx(null);
     }
 
-    const priceH = Math.max(90, 300 - 16 - 24 - (showVolume ? 58 : 0));
-    const ratioY = (relY - 16) / priceH;
+    const priceH = mainChartMetrics?.scale.priceHeight ?? Math.max(90, MAIN_HEIGHT - PAD_TOP - PAD_BOTTOM - (showVolume ? 58 : 0));
+    const ratioY = (relY - PAD_TOP) / priceH;
     setHoverYRatio(ratioY >= 0 && ratioY <= 1 ? ratioY : null);
   };
 
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    dragStateRef.current = { active: true, startX: e.clientX, startPan: panOffset };
+    dragStateRef.current = {
+      active: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      startPan: panOffset,
+      movedPx: 0,
+    };
   };
 
-  const handleMouseUpOrLeave = (clearHover: boolean) => {
+  const handleMouseUp = (e: React.MouseEvent<HTMLDivElement>) => {
+    const wasClick = dragStateRef.current.active && dragStateRef.current.movedPx < 5;
     dragStateRef.current.active = false;
-    if (clearHover) {
-      setHoverIdx(null);
-      setHoverYRatio(null);
+    if (!wasClick || !mainChartMetrics) return;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = e.clientX - rect.left;
+    const relY = e.clientY - rect.top;
+    const { scale } = mainChartMetrics;
+
+    if (
+      relX >= PAD_LEFT &&
+      relX <= rect.width - PAD_RIGHT &&
+      relY >= scale.padTop &&
+      relY <= scale.padTop + scale.priceHeight
+    ) {
+      const snappedPrice = snapChartYToLimitPrice(relY, scale);
+      if (snappedPrice > 0) {
+        setDraftLimitPriceInput(String(snappedPrice));
+        if (lastCandleClose !== null) {
+          setDraftSide(snappedPrice <= lastCandleClose ? 'buy' : 'sell');
+        }
+        setDraftStaged(true);
+      }
     }
+  };
+
+  const handleMouseLeave = () => {
+    dragStateRef.current.active = false;
+    setHoverIdx(null);
+    setHoverYRatio(null);
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
@@ -959,6 +1284,7 @@ export const DexChartPanel: React.FC<DexChartPanelProps> = ({
             { label: 'Bollinger (20,2)', active: showBollinger, toggle: () => setShowBollinger((v) => !v), tone: 'cyan' },
             { label: 'VWAP', active: showVwap, toggle: () => setShowVwap((v) => !v), tone: 'fuchsia' },
             { label: 'Volume', active: showVolume, toggle: () => setShowVolume((v) => !v), tone: 'emerald' },
+            { label: 'Order Lines', active: showOrderOverlays, toggle: () => setShowOrderOverlays((v) => !v), tone: 'cyan' },
             { label: 'RSI (14)', active: showRsi, toggle: () => setShowRsi((v) => !v), tone: 'violet' },
             { label: 'MACD (12,26,9)', active: showMacd, toggle: () => setShowMacd((v) => !v), tone: 'teal' },
           ].map((ind) => (
@@ -1106,14 +1432,205 @@ export const DexChartPanel: React.FC<DexChartPanelProps> = ({
               className="relative rounded-xl bg-slate-950/90 border border-slate-800 overflow-hidden cursor-crosshair"
               onMouseMove={handleMouseMove}
               onMouseDown={handleMouseDown}
-              onMouseUp={() => handleMouseUpOrLeave(false)}
-              onMouseLeave={() => handleMouseUpOrLeave(true)}
+              onMouseUp={handleMouseUp}
+              onMouseLeave={handleMouseLeave}
               onWheel={handleWheel}
             >
               <canvas ref={mainCanvasRef} className="block w-full h-[300px]" />
               <div className="absolute top-2 left-3 pointer-events-none flex items-center gap-2 text-[10px] font-mono text-slate-500">
-                <span>Scroll to zoom • Drag to pan</span>
+                <span>Scroll to zoom • Drag to pan • Click price to set limit order</span>
               </div>
+            </div>
+
+            {/* Inline Quick Limit Order & Slippage Guard Bar */}
+            <div className="rounded-xl bg-slate-950/90 border border-slate-800/90 p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Crosshair className="w-3.5 h-3.5 text-cyan-400" />
+                  <span className="text-[11px] font-mono font-semibold uppercase tracking-[0.12em] text-cyan-200">
+                    Quick Limit Order &amp; Slippage Guard
+                  </span>
+                  <span className="text-[10px] font-mono text-slate-500">
+                    {baseSymbol} / {quoteSymbol}
+                  </span>
+                  {draftStaged && parsedDraftPrice !== null && (
+                    <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/40 text-[10px] font-mono text-cyan-200">
+                      Staged on Chart
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5 text-[10px] font-mono">
+                  {lastCandleClose !== null && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftLimitPriceInput(String(Number(lastCandleClose.toPrecision(5))));
+                        setDraftStaged(true);
+                      }}
+                      className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300 hover:border-cyan-400/60 hover:text-white"
+                    >
+                      Use Spot ({pricePrefix}{formatChartPrice(lastCandleClose)})
+                    </button>
+                  )}
+                  {(draftLimitPriceInput || draftStaged) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftLimitPriceInput('');
+                        setDraftStaged(false);
+                        setShowOfferJson(false);
+                      }}
+                      title="Clear staged limit line"
+                      className="p-1 rounded bg-slate-900 border border-slate-700 text-slate-400 hover:text-white"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono">
+                {/* Side Toggle */}
+                <div className="flex rounded-lg overflow-hidden border border-slate-700 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setDraftSide('buy')}
+                    className={`px-3 py-1.5 font-semibold transition-colors ${
+                      draftSide === 'buy'
+                        ? 'bg-emerald-500/25 text-emerald-200'
+                        : 'bg-slate-900 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    Buy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDraftSide('sell')}
+                    className={`px-3 py-1.5 font-semibold border-l border-slate-700 transition-colors ${
+                      draftSide === 'sell'
+                        ? 'bg-rose-500/25 text-rose-200'
+                        : 'bg-slate-900 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    Sell
+                  </button>
+                </div>
+
+                {/* Limit Price Input */}
+                <label className="flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1">
+                  <span className="text-[10px] text-slate-400 uppercase">Limit</span>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    value={draftLimitPriceInput}
+                    onChange={(e) => {
+                      setDraftLimitPriceInput(e.target.value);
+                      if (Number(e.target.value) > 0) setDraftStaged(true);
+                    }}
+                    placeholder={lastCandleClose ? formatChartPrice(lastCandleClose) : 'Click chart'}
+                    className="w-24 bg-transparent text-slate-100 text-xs font-mono focus:outline-none tabular-nums"
+                  />
+                  <span className="text-[10px] text-slate-500">{quoteSymbol}</span>
+                </label>
+
+                {/* Size Input */}
+                <label className="flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1">
+                  <span className="text-[10px] text-slate-400 uppercase">Size</span>
+                  <input
+                    type="number"
+                    step="any"
+                    min="0"
+                    value={draftSizeInput}
+                    onChange={(e) => setDraftSizeInput(e.target.value)}
+                    placeholder="100"
+                    className="w-24 bg-transparent text-slate-100 text-xs font-mono focus:outline-none tabular-nums"
+                  />
+                  <span className="text-[10px] text-slate-500">{baseSymbol}</span>
+                </label>
+
+                {/* Combined CLOB + AMM Slippage Preview */}
+                <div className="flex flex-wrap items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-800 text-[11px] tabular-nums">
+                  <span
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-semibold ${
+                      slippagePreview.severity === 'extreme'
+                        ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                        : slippagePreview.severity === 'high'
+                          ? 'bg-orange-500/20 text-orange-300 border border-orange-500/40'
+                          : slippagePreview.severity === 'moderate'
+                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                            : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                    }`}
+                  >
+                    {slippagePreview.severity === 'high' || slippagePreview.severity === 'extreme' ? (
+                      <ShieldAlert className="w-3 h-3" />
+                    ) : null}
+                    Impact {slippagePreview.priceImpactBps.toFixed(1)} bps
+                  </span>
+
+                  <span className="text-slate-300">
+                    Eff{' '}
+                    <strong className="text-cyan-200">
+                      {pricePrefix}
+                      {formatChartPrice(slippagePreview.effectivePrice)}
+                    </strong>
+                  </span>
+
+                  <span className="text-slate-400">
+                    {slippagePreview.ok
+                      ? `${slippagePreview.routeLabel} (CLOB ${slippagePreview.clobSharePct.toFixed(0)}% / AMM ${slippagePreview.ammSharePct.toFixed(0)}%)`
+                      : slippagePreview.routeLabel}
+                  </span>
+                </div>
+
+                {/* Stage / Copy OfferCreate Action */}
+                <div className="flex items-center gap-1.5 ml-auto">
+                  <button
+                    type="button"
+                    onClick={handleStageAndCopyOffer}
+                    disabled={parsedDraftSize <= 0}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/50 text-cyan-100 hover:bg-cyan-500/30 disabled:opacity-40 text-[11px] font-semibold transition-colors"
+                  >
+                    {copiedOfferFeedback ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-300" />
+                        Staged &amp; Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        Stage / Copy OfferCreate
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowOfferJson((v) => !v)}
+                    title="Preview OfferCreate JSON"
+                    className={`p-1.5 rounded-lg border text-[11px] transition-colors ${
+                      showOfferJson
+                        ? 'bg-violet-500/20 border-violet-400/50 text-violet-200'
+                        : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <Code2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {slippagePreview.warning && (
+                <div className="text-[10px] font-mono text-amber-300/90 flex items-center gap-1.5">
+                  <ShieldAlert className="w-3 h-3 shrink-0" />
+                  <span>{slippagePreview.warning}</span>
+                </div>
+              )}
+
+              {showOfferJson && (
+                <pre className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-[10px] font-mono text-cyan-200/90 overflow-x-auto leading-relaxed">
+                  {JSON.stringify(offerCreatePayload, null, 2)}
+                </pre>
+              )}
             </div>
 
             {/* RSI(14) Synchronized Sub-Pane */}
