@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/petebiggam357/xrpl-command-center/releases"><img src="https://img.shields.io/badge/version-v0.3.2--beta-38bdf8?style=for-the-badge" alt="Version" /></a>
+  <a href="https://github.com/petebiggam357/xrpl-command-center/releases"><img src="https://img.shields.io/badge/version-v0.3.3--beta-38bdf8?style=for-the-badge" alt="Version" /></a>
   <a href="https://petebiggam357.github.io/xrpl-command-center/"><img src="https://img.shields.io/badge/project%20page-GitHub%20Pages-0ea5e9?style=for-the-badge" alt="Project Page" /></a>
   <a href="#cross-platform-packaging"><img src="https://img.shields.io/badge/platforms-Linux%20%E2%80%A2%20Windows%20%E2%80%A2%20macOS-34d399?style=for-the-badge" alt="Platforms" /></a>
   <a href="#security--vault-architecture"><img src="https://img.shields.io/badge/security-Rust%20Argon2id%20%E2%80%A2%20PQC%20%E2%80%A2%20MCP-a78bfa?style=for-the-badge" alt="Security" /></a>
@@ -129,18 +129,18 @@ flowchart LR
 
 ## Quick Start
 
-### Option 1: Launch a Packaged Release (`v0.3.2-beta`)
+### Option 1: Launch a Packaged Release (`v0.3.3-beta`)
 
 Download the package for your operating system from the **Releases** page:
 
 - **Linux (`.AppImage`):**
   ```bash
-  chmod +x XRPL-Command-Center-0.3.2-beta-linux-x86_64.AppImage
-  ./XRPL-Command-Center-0.3.2-beta-linux-x86_64.AppImage
+  chmod +x XRPL-Command-Center-0.3.3-beta-linux-x86_64.AppImage
+  ./XRPL-Command-Center-0.3.3-beta-linux-x86_64.AppImage
   ```
   > **Ubuntu / Debian tip:** If AppArmor user-namespace restrictions or missing FUSE2 prevent direct launch, run with `--appimage-extract-and-run --no-sandbox`. On first AppImage launch, the desktop dock icon is automatically registered in `~/.local/share/icons` and `~/.local/share/applications`.
-- **Windows (`.exe`):** Run `XRPL-Command-Center-0.3.2-beta-win-x64-setup.exe` (installer) or `XRPL-Command-Center-0.3.2-beta-win-x64-portable.exe` (standalone portable binary).
-- **macOS (`.dmg`):** Open `XRPL-Command-Center-0.3.2-beta-mac-arm64.dmg` (Apple Silicon) and drag **XRPL Command Center** to Applications.
+- **Windows (`.exe`):** Run `XRPL-Command-Center-0.3.3-beta-win-x64-setup.exe` (installer) or `XRPL-Command-Center-0.3.3-beta-win-x64-portable.exe` (standalone portable binary).
+- **macOS (`.dmg`):** Open `XRPL-Command-Center-0.3.3-beta-mac-arm64.dmg` (Apple Silicon) and drag **XRPL Command Center** to Applications.
 
 #### Verify Release Checksums (SHA-256)
 
@@ -154,7 +154,7 @@ sha256sum -c SHA256SUMS-linux.txt
 shasum -a 256 -c SHA256SUMS-mac.txt
 
 # Windows (PowerShell)
-Get-FileHash .\XRPL-Command-Center-0.3.2-beta-win-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\XRPL-Command-Center-0.3.3-beta-win-x64-setup.exe -Algorithm SHA256
 ```
 
 ### Option 2: Run From Source (Development)
@@ -196,9 +196,9 @@ Open **My Node Ops** in the left navigation rail:
 ## Cross-Platform Packaging
 
 ```bash
-npm run dist:linux   # -> release/XRPL-Command-Center-0.3.2-beta-linux-x86_64.AppImage
-npm run dist:win     # -> release/XRPL-Command-Center-0.3.2-beta-win-x64-{setup,portable}.exe
-npm run dist:mac     # -> release/XRPL-Command-Center-0.3.2-beta-mac-arm64.dmg
+npm run dist:linux   # -> release/XRPL-Command-Center-0.3.3-beta-linux-x86_64.AppImage
+npm run dist:win     # -> release/XRPL-Command-Center-0.3.3-beta-win-x64-{setup,portable}.exe
+npm run dist:mac     # -> release/XRPL-Command-Center-0.3.3-beta-mac-arm64.dmg
 ```
 
 ---

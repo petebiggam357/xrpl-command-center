@@ -116,7 +116,7 @@ export const TopHudBar: React.FC = () => {
                 title="Open Seamless App Updater & Diagnostics"
                 className="px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/30 hover:border-cyan-300 font-mono text-[10px] text-cyan-300 transition-colors"
               >
-                v0.3.2-beta
+                v0.3.3-beta
               </button>
               {(updaterState?.updateState === 'available' ||
                 updaterState?.updateState === 'downloaded') && (

@@ -2,6 +2,15 @@
 
 All notable changes to **XRPL Command Center** are documented in this file.
 
+## [0.3.3-beta] - 2026-12-06
+
+### Added
+- **1-Click Docker AlphaNet & Post-Quantum Sandbox Network Dropdown (`My Node Ops`):**
+  - Added **XRPL AlphaNet (`PQC / L1 · ID 21465`)** directly to the 1-Click Docker Node **Network** dropdown (`[network_id] 21465`, peer hub `alphanet.nerdnest.xyz:51235`, AlphaNet `validators.txt`, optional custom AlphaNet Docker image override, and 1-click public AlphaNet WS connect).
+  - Added **Post-Quantum Sandbox (`Isolated · 5015/6016`)** directly to the Network dropdown — provisions a separate `xrpl-pqc-sandbox` container on `127.0.0.1:5015` (RPC) and `127.0.0.1:6016` (WS) with its own `pqc-sandbox/` folder and staged `dilithium-full` Dockerfile, never modifying or stopping your Mainnet `xrpl-command-node`.
+- **Project GitHub Pages Landing Site (`docs/index.html` & `docs/logo.svg`):**
+  - Added a responsive dark-slate project page with smart OS-detecting installer downloads, embedded product tour video, 8-screenshot lightbox gallery, and quick-start verification instructions.
+
 ## [0.3.2-beta] - 2026-12-05
 
 ### Fixed

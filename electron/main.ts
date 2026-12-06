@@ -47,7 +47,7 @@ import { WalletVaultService } from './walletVaultService';
 import { XrplStreamManager } from './xrplStream';
 import type { AgentProviderId, LedgerSnapshot } from '../src/shared/types';
 
-const APP_VERSION = '0.3.2-beta';
+const APP_VERSION = '0.3.3-beta';
 const GITHUB_OWNER = 'petebiggam357';
 const GITHUB_REPO = 'xrpl-command-center';
 
