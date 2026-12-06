@@ -174,12 +174,29 @@ async function ensureLinuxDesktopIconIntegration(): Promise<void> {
     await fs.mkdir(appsDir, { recursive: true });
     await fs.copyFile(resolveIconPath(), iconDestPath);
 
+    // If a dynamic latest-AppImage launcher script exists next to release/ (or is already configured
+    // in the user's .desktop entry), preserve it instead of hardcoding a single versioned filename.
+    const siblingLauncher = path.resolve(path.dirname(appImagePath), '..', 'scripts', 'launch-latest-appimage.sh');
+    let execLine = `Exec="${appImagePath}" --no-sandbox %U`;
+    try {
+      await fs.access(siblingLauncher);
+      execLine = `Exec="${siblingLauncher}" %U`;
+    } catch {
+      try {
+        const existing = await fs.readFile(desktopPath, 'utf8');
+        const m = existing.match(/^Exec=.*launch-latest-appimage\.sh.*$/m);
+        if (m) execLine = m[0];
+      } catch {
+        // first-time creation
+      }
+    }
+
     const desktopEntry = [
       '[Desktop Entry]',
       'Type=Application',
       'Name=XRPL Command Center',
       'Comment=Real-Time XRP Ledger Command Center, Rust Vault & Node Ops',
-      `Exec="${appImagePath}" --no-sandbox %U`,
+      execLine,
       `Icon=${iconDestPath}`,
       'Terminal=false',
       'Categories=Network;Development;Utility;',
