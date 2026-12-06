@@ -359,6 +359,47 @@ export interface DockerProvisionRequest {
   image?: string;
 }
 
+export interface PqcBenchmarkResult {
+  ok: boolean;
+  engine: 'rust-sidecar' | 'node-fallback';
+  mode: 'simulated-fips204' | 'native-fips204';
+  specReference: string;
+  iterations: number;
+  payloadBytes: number;
+  ed25519: {
+    publicKeyBytes: number;
+    signatureBytes: number;
+    txEnvelopeBytes: number;
+    avgKeygenUs: number;
+    avgSignUs: number;
+    avgVerifyUs: number;
+    samplePublicKeyHex: string;
+    sampleAddress: string;
+  };
+  mlDsa44: {
+    securityLevel: string;
+    publicKeyBytes: number;
+    secretKeyBytes: number;
+    signatureBytes: number;
+    txEnvelopeBytes: number;
+    estimatedKeygenUs: number;
+    estimatedSignUs: number;
+    estimatedVerifyUs: number;
+    simulatedDigestHex: string;
+    simulatedAccountId: string;
+  };
+  comparison: {
+    publicKeySizeRatio: number;
+    signatureSizeRatio: number;
+    txEnvelopeOverheadBytes: number;
+    txEnvelopeSizeRatio: number;
+    maxTxPer1MbLedgerEd25519: number;
+    maxTxPer1MbLedgerMlDsa44: number;
+  };
+  note: string;
+  error?: string;
+}
+
 export interface NodeConfigBundle {
   configDir: string;
   rippledCfgPath: string;
@@ -1037,6 +1078,14 @@ export interface XrplDesktopApi {
   }>;
   dockerLifecycleAction: (action: 'start' | 'stop' | 'restart' | 'remove') => Promise<{ ok: boolean; message?: string; status?: DockerNodeStatus; error?: string }>;
   dockerReadLogs: (tailLines?: number) => Promise<{ ok: boolean; lines: string[]; error?: string }>;
+  dockerGetPqcSandboxStatus: () => Promise<DockerNodeStatus>;
+  dockerPqcSandboxAction: (
+    action: 'start' | 'stop' | 'restart' | 'remove'
+  ) => Promise<{ ok: boolean; message?: string; status?: DockerNodeStatus; error?: string }>;
+  dockerReadPqcSandboxLogs: (
+    tailLines?: number
+  ) => Promise<{ ok: boolean; lines: string[]; error?: string }>;
+  vaultRunPqcBenchmark: (iterations?: number) => Promise<PqcBenchmarkResult>;
   nodeConfigLoad: (customDir?: string) => Promise<NodeConfigBundle>;
   nodeConfigSaveWithBackup: (payload: {
     configDir?: string;

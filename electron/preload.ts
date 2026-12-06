@@ -69,6 +69,12 @@ const api: XrplDesktopApi = {
   dockerLifecycleAction: (action: 'start' | 'stop' | 'restart' | 'remove') =>
     ipcRenderer.invoke('docker:lifecycle', action),
   dockerReadLogs: (tailLines?: number) => ipcRenderer.invoke('docker:readLogs', tailLines),
+  dockerGetPqcSandboxStatus: () => ipcRenderer.invoke('docker:pqcStatus'),
+  dockerPqcSandboxAction: (action: 'start' | 'stop' | 'restart' | 'remove') =>
+    ipcRenderer.invoke('docker:pqcAction', action),
+  dockerReadPqcSandboxLogs: (tailLines?: number) => ipcRenderer.invoke('docker:pqcLogs', tailLines),
+  vaultRunPqcBenchmark: (iterations?: number) =>
+    ipcRenderer.invoke('vault:pqcBenchmark', iterations),
   nodeConfigLoad: (customDir?: string) => ipcRenderer.invoke('nodeConfig:load', customDir),
   nodeConfigSaveWithBackup: (payload: {
     configDir?: string;

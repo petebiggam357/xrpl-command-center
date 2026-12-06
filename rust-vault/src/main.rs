@@ -1,3 +1,4 @@
+mod pqc_lab;
 mod vault;
 mod xrpl_crypto;
 
@@ -114,6 +115,11 @@ fn handle_request(engine: &mut RustVaultEngine, req: RpcRequest) -> RpcResponse 
                     })
                 })
         }
+        "pqc_benchmark" => {
+            let iterations = req.params["iterations"].as_u64().unwrap_or(10) as usize;
+            let report = pqc_lab::run_pqc_benchmark(iterations);
+            serde_json::to_value(report).map_err(|e| format!("Failed to serialize PQC benchmark: {e}"))
+        }
         other => Err(format!("Unknown vault RPC method: {other}")),
     };
 
@@ -134,6 +140,19 @@ fn handle_request(engine: &mut RustVaultEngine, req: RpcRequest) -> RpcResponse 
 }
 
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(pos) = args.iter().position(|a| a == "--pqc-benchmark") {
+        let iterations = args
+            .get(pos + 1)
+            .and_then(|s| s.parse::<usize>().ok())
+            .unwrap_or(10);
+        let report = pqc_lab::run_pqc_benchmark(iterations);
+        if let Ok(out) = serde_json::to_string(&report) {
+            println!("{out}");
+        }
+        return;
+    }
+
     let vault_dir = parse_vault_dir();
     let mut engine = RustVaultEngine::new(vault_dir);
 

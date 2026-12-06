@@ -44,15 +44,22 @@ function findNearestExistingAncestor(targetPath: string): string {
   return cur;
 }
 
+export type DockerExecFn = (
+  args: string[],
+  timeoutMs?: number
+) => Promise<{ stdout: string; stderr: string }>;
+
 export class DockerNodeService {
   private readonly defaultRoot: string;
   private readonly settingsPath: string;
+  private readonly execDocker: DockerExecFn;
   private customStorageRoot: string | null = null;
   private settingsLoaded = false;
 
-  constructor(userDataDir: string) {
+  constructor(userDataDir: string, dockerExec?: DockerExecFn) {
     this.defaultRoot = path.join(userDataDir, 'managed-rippled');
     this.settingsPath = path.join(userDataDir, SETTINGS_FILENAME);
+    this.execDocker = dockerExec ?? runDocker;
   }
 
   private async ensureSettingsLoaded(): Promise<void> {
@@ -207,7 +214,7 @@ export class DockerNodeService {
     };
 
     try {
-      const ver = await runDocker(['version', '--format', '{{.Server.Version}}'], 6_000);
+      const ver = await this.execDocker(['version', '--format', '{{.Server.Version}}'], 6_000);
       base.dockerInstalled = true;
       base.daemonRunning = Boolean(ver.stdout);
       base.dockerVersion = ver.stdout || undefined;
@@ -230,7 +237,7 @@ export class DockerNodeService {
     }
 
     try {
-      const inspect = await runDocker(['inspect', CONTAINER_NAME], 6_000);
+      const inspect = await this.execDocker(['inspect', CONTAINER_NAME], 6_000);
       const arr = JSON.parse(inspect.stdout) as Array<Record<string, unknown>>;
       const info = arr[0];
       if (info) {
@@ -675,9 +682,9 @@ export class DockerNodeService {
   ): Promise<{ ok: boolean; message?: string; status?: DockerNodeStatus; error?: string }> {
     try {
       if (action === 'remove') {
-        await runDocker(['rm', '-f', CONTAINER_NAME], 20_000);
+        await this.execDocker(['rm', '-f', CONTAINER_NAME], 20_000);
       } else {
-        await runDocker([action, CONTAINER_NAME], 30_000);
+        await this.execDocker([action, CONTAINER_NAME], 30_000);
       }
       return {
         ok: true,
@@ -695,7 +702,7 @@ export class DockerNodeService {
 
   public async readLogs(tailLines = 120): Promise<{ ok: boolean; lines: string[]; error?: string }> {
     try {
-      const { stdout, stderr } = await runDocker(
+      const { stdout, stderr } = await this.execDocker(
         ['logs', '--tail', String(Math.min(400, Math.max(20, tailLines))), CONTAINER_NAME],
         8_000
       );
@@ -709,6 +716,125 @@ export class DockerNodeService {
         ok: false,
         lines: [],
         error: err instanceof Error ? err.message : 'Unable to read container logs',
+      };
+    }
+  }
+
+  public async getPqcSandboxStatus(): Promise<DockerNodeStatus> {
+    await this.ensureSettingsLoaded();
+    const sandboxRoot = path.join(this.activeStorageRoot, 'pqc-sandbox');
+    const sandboxConfigDir = path.join(sandboxRoot, 'config');
+    const sandboxDataDir = path.join(sandboxRoot, 'data');
+    const storageInfo = await this.inspectStoragePath(sandboxRoot);
+
+    const base: DockerNodeStatus = {
+      dockerInstalled: false,
+      daemonRunning: false,
+      containerExists: false,
+      containerRunning: false,
+      containerName: PQC_SANDBOX_CONTAINER_NAME,
+      network: 'pqc-sandbox',
+      storageRoot: sandboxRoot,
+      configDir: sandboxConfigDir,
+      dataDir: sandboxDataDir,
+      storageInfo,
+      portsSummary: '127.0.0.1:5015 (PQC Admin RPC), 127.0.0.1:6016 (PQC WS)',
+    };
+
+    try {
+      const ver = await this.execDocker(['version', '--format', '{{.Server.Version}}'], 6_000);
+      base.dockerInstalled = true;
+      base.daemonRunning = Boolean(ver.stdout);
+      base.dockerVersion = ver.stdout || undefined;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/ENOENT|not found/i.test(msg)) {
+        return {
+          ...base,
+          error:
+            'Docker CLI not found on PATH. Install Docker Engine / Docker Desktop to launch local containers.',
+        };
+      }
+      return {
+        ...base,
+        dockerInstalled: true,
+        daemonRunning: false,
+        error:
+          'Docker daemon is not running or current user lacks permission to access the Docker socket.',
+      };
+    }
+
+    try {
+      const inspect = await this.execDocker(['inspect', PQC_SANDBOX_CONTAINER_NAME], 6_000);
+      const arr = JSON.parse(inspect.stdout) as Array<Record<string, unknown>>;
+      const info = arr[0];
+      if (info) {
+        const stateObj = (info.State ?? {}) as Record<string, unknown>;
+        const configObj = (info.Config ?? {}) as Record<string, unknown>;
+        const mounts = (info.Mounts ?? []) as Array<{ Source?: string; Destination?: string }>;
+        const configMount = mounts.find((m) => m.Destination === '/config');
+        const dataMount = mounts.find((m) => m.Destination === '/var/lib/rippled-pqc');
+
+        base.containerExists = true;
+        base.containerRunning = Boolean(stateObj.Running);
+        base.containerState = String(stateObj.Status ?? 'unknown');
+        base.image = String(configObj.Image ?? DEFAULT_IMAGE);
+        base.mountedConfigDir = configMount?.Source;
+        base.mountedDataDir = dataMount?.Source;
+      }
+    } catch {
+      // Isolated PQC sandbox container does not exist yet
+    }
+
+    return base;
+  }
+
+  public async pqcSandboxAction(
+    action: 'start' | 'stop' | 'restart' | 'remove'
+  ): Promise<{ ok: boolean; message?: string; status?: DockerNodeStatus; error?: string }> {
+    try {
+      if (action === 'remove') {
+        await this.execDocker(['rm', '-f', PQC_SANDBOX_CONTAINER_NAME], 20_000);
+      } else {
+        await this.execDocker([action, PQC_SANDBOX_CONTAINER_NAME], 30_000);
+      }
+      return {
+        ok: true,
+        message: `Container ${PQC_SANDBOX_CONTAINER_NAME}: ${action} completed.`,
+        status: await this.getPqcSandboxStatus(),
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : `Docker PQC sandbox ${action} failed`,
+        status: await this.getPqcSandboxStatus(),
+      };
+    }
+  }
+
+  public async readPqcSandboxLogs(
+    tailLines = 120
+  ): Promise<{ ok: boolean; lines: string[]; error?: string }> {
+    try {
+      const { stdout, stderr } = await this.execDocker(
+        [
+          'logs',
+          '--tail',
+          String(Math.min(400, Math.max(20, tailLines))),
+          PQC_SANDBOX_CONTAINER_NAME,
+        ],
+        8_000
+      );
+      const combined = [stdout, stderr].filter(Boolean).join('\n');
+      return {
+        ok: true,
+        lines: combined ? combined.split(/\r?\n/) : [],
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        lines: [],
+        error: err instanceof Error ? err.message : 'Unable to read PQC sandbox logs',
       };
     }
   }

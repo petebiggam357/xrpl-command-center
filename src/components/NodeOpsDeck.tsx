@@ -4,6 +4,7 @@ import {
   Box,
   Check,
   Copy,
+  Cpu,
   FileDiff,
   FileText,
   FolderOpen,
@@ -34,7 +35,7 @@ import {
   type HardwareSizingPreset,
   type LedgerDbBackend,
 } from '../shared/studioUtils';
-import type { DockerNodeNetwork, DockerNodeStatus } from '../shared/types';
+import type { DockerNodeNetwork, DockerNodeStatus, PqcBenchmarkResult } from '../shared/types';
 import { diagnoseNodeHealth, NODE_SYNC_STAGES } from '../shared/v027Utils';
 import { shortenAddress } from '../shared/xrplCodec';
 import { useCommandStore } from '../store/useCommandStore';
@@ -72,8 +73,13 @@ export const NodeOpsDeck: React.FC = () => {
 
   // Track 1: Docker Manager State
   const [dockerStatus, setDockerStatus] = useState<DockerNodeStatus | null>(null);
+  const [pqcDockerStatus, setPqcDockerStatus] = useState<DockerNodeStatus | null>(null);
   const [dockerBusy, setDockerBusy] = useState(false);
+  const [pqcContainerBusy, setPqcContainerBusy] = useState(false);
   const [dockerBanner, setDockerBanner] = useState<{ ok: boolean; text: string } | null>(null);
+  const [dockerLogSource, setDockerLogSource] = useState<'primary' | 'pqc-sandbox'>('primary');
+  const [pqcBenchResult, setPqcBenchResult] = useState<PqcBenchmarkResult | null>(null);
+  const [pqcBenchBusy, setPqcBenchBusy] = useState(false);
   const [dockerNet, setDockerNet] = useState<DockerNodeNetwork>('testnet');
   const [dockerSizing, setDockerSizing] = useState<HardwareSizingPreset>('32gb-standard');
   const [dockerDb, setDockerDb] = useState<LedgerDbBackend>('NuDB');
@@ -122,14 +128,60 @@ export const NodeOpsDeck: React.FC = () => {
   const sshSnippet = 'ssh -N -L 5005:127.0.0.1:5005 -L 6006:127.0.0.1:6006 user@your-xrpl-node';
 
   const refreshDocker = async () => {
-    const st = await getXrplBridge().dockerGetStatus();
+    const bridge = getXrplBridge();
+    const [st, pqcSt] = await Promise.all([
+      bridge.dockerGetStatus(),
+      bridge.dockerGetPqcSandboxStatus(),
+    ]);
     setDockerStatus(st);
+    setPqcDockerStatus(pqcSt);
     if (st.storageRoot) {
       setStoragePathInput(st.storageRoot);
     }
-    if (st.containerExists) {
-      const lg = await getXrplBridge().dockerReadLogs(80);
+    if (dockerLogSource === 'pqc-sandbox' && pqcSt.containerExists) {
+      const lg = await bridge.dockerReadPqcSandboxLogs(80);
       if (lg.ok) setDockerLogs(lg.lines);
+    } else if (st.containerExists) {
+      const lg = await bridge.dockerReadLogs(80);
+      if (lg.ok) setDockerLogs(lg.lines);
+    }
+  };
+
+  const handlePqcContainerAction = async (action: 'start' | 'stop' | 'restart' | 'remove') => {
+    setPqcContainerBusy(true);
+    const res = await getXrplBridge().dockerPqcSandboxAction(action);
+    setPqcContainerBusy(false);
+    if (res.status) setPqcDockerStatus(res.status);
+    setDockerBanner({
+      ok: res.ok,
+      text: res.ok
+        ? res.message ?? `PQC Sandbox ${action} complete`
+        : res.error ?? 'PQC Sandbox action failed',
+    });
+    void refreshDocker();
+  };
+
+  const handleViewContainerLogs = async (source: 'primary' | 'pqc-sandbox') => {
+    setDockerLogSource(source);
+    const bridge = getXrplBridge();
+    const lg =
+      source === 'pqc-sandbox'
+        ? await bridge.dockerReadPqcSandboxLogs(100)
+        : await bridge.dockerReadLogs(100);
+    if (lg.ok) {
+      setDockerLogs(lg.lines.length > 0 ? lg.lines : [`[${source}] No log lines returned yet.`]);
+    } else {
+      setDockerLogs([lg.error ?? `Unable to read ${source} container logs.`]);
+    }
+  };
+
+  const handleRunPqcBenchmark = async () => {
+    setPqcBenchBusy(true);
+    try {
+      const res = await getXrplBridge().vaultRunPqcBenchmark(10);
+      setPqcBenchResult(res);
+    } finally {
+      setPqcBenchBusy(false);
     }
   };
 
@@ -790,6 +842,96 @@ ${pqcSandboxResult.runCommand}`}
             </div>
           )}
         </div>
+
+        {/* Post-Quantum Key Lab (ML-DSA-44 / XLS-295) */}
+        <div className="hud-panel rounded-xl p-4 space-y-3 border border-cyan-500/30">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Cpu className="w-4 h-4 text-cyan-300" />
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-[0.15em] text-cyan-200">
+                  Post-Quantum Key Lab (ML-DSA-44)
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Live Rust vault Ed25519 vs NIST FIPS 204 ML-DSA-44 (XLS-295) key/signature footprint &amp; throughput lab.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {pqcBenchResult && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono border bg-violet-500/15 border-violet-400/40 text-violet-200 uppercase">
+                  {pqcBenchResult.engine} · {pqcBenchResult.mode}
+                </span>
+              )}
+              <button
+                type="button"
+                disabled={pqcBenchBusy}
+                onClick={() => void handleRunPqcBenchmark()}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/50 text-xs font-mono text-cyan-100 hover:bg-cyan-500/30 disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${pqcBenchBusy ? 'animate-spin' : ''}`} />
+                {pqcBenchBusy ? 'Running Benchmark…' : 'Run ML-DSA-44 Benchmark'}
+              </button>
+            </div>
+          </div>
+
+          {pqcBenchResult ? (
+            <div className="space-y-2.5 font-mono text-xs">
+              {pqcBenchResult.error && (
+                <div className="p-2 rounded-lg bg-rose-500/10 border border-rose-400/40 text-rose-200 text-[11px]">
+                  {pqcBenchResult.error}
+                </div>
+              )}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                <div className="rounded-lg bg-slate-950/90 border border-slate-800 p-3 space-y-1">
+                  <div className="text-[10px] uppercase text-slate-400">Classical Ed25519 (Native)</div>
+                  <div className="text-sm font-bold text-emerald-300">
+                    {pqcBenchResult.ed25519.publicKeyBytes}B pk · {pqcBenchResult.ed25519.signatureBytes}B sig
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    Tx envelope: <span className="text-slate-200">{pqcBenchResult.ed25519.txEnvelopeBytes} B</span> · ~{pqcBenchResult.comparison.maxTxPer1MbLedgerEd25519.toLocaleString()} tx/MB
+                  </div>
+                  <div className="text-[10px] text-cyan-300">
+                    Keygen {pqcBenchResult.ed25519.avgKeygenUs}µs · Sign {pqcBenchResult.ed25519.avgSignUs}µs · Verify {pqcBenchResult.ed25519.avgVerifyUs}µs
+                  </div>
+                </div>
+
+                <div className="rounded-lg bg-slate-950/90 border border-violet-500/35 p-3 space-y-1">
+                  <div className="text-[10px] uppercase text-violet-300">ML-DSA-44 / XLS-295 (FIPS 204)</div>
+                  <div className="text-sm font-bold text-violet-200">
+                    {pqcBenchResult.mlDsa44.publicKeyBytes}B pk · {pqcBenchResult.mlDsa44.signatureBytes}B sig
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    Tx envelope: <span className="text-slate-200">{pqcBenchResult.mlDsa44.txEnvelopeBytes} B</span> · ~{pqcBenchResult.comparison.maxTxPer1MbLedgerMlDsa44.toLocaleString()} tx/MB
+                  </div>
+                  <div className="text-[10px] text-violet-300">
+                    SK: {pqcBenchResult.mlDsa44.secretKeyBytes}B · Sim Acct: {shortenAddress(pqcBenchResult.mlDsa44.simulatedAccountId, 8, 6)}
+                  </div>
+                </div>
+
+                <div className="rounded-lg bg-slate-950/90 border border-cyan-500/30 p-3 space-y-1">
+                  <div className="text-[10px] uppercase text-cyan-300">Post-Quantum Delta</div>
+                  <div className="text-sm font-bold text-amber-200">
+                    +{pqcBenchResult.comparison.txEnvelopeOverheadBytes.toLocaleString()} B / tx ({pqcBenchResult.comparison.txEnvelopeSizeRatio}×)
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    PubKey: <span className="text-slate-200">{pqcBenchResult.comparison.publicKeySizeRatio}×</span> · Sig: <span className="text-slate-200">{pqcBenchResult.comparison.signatureSizeRatio}×</span>
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    Iterations: {pqcBenchResult.iterations} · Payload: {pqcBenchResult.payloadBytes}B
+                  </div>
+                </div>
+              </div>
+              <div className="text-[10px] text-slate-400 leading-relaxed px-1">
+                {pqcBenchResult.note}
+              </div>
+            </div>
+          ) : (
+            <div className="text-[11px] font-mono text-slate-400">
+              Click <strong className="text-cyan-200">Run ML-DSA-44 Benchmark</strong> to measure native Rust Ed25519 signing latency against exact NIST FIPS 204 ML-DSA-44 (1,312 B pubkey / 2,420 B signature) XRPL XLS-295 envelope sizing.
+            </div>
+          )}
+        </div>
         </div>
       )}
 
@@ -1195,11 +1337,205 @@ ${pqcSandboxResult.runCommand}`}
               </div>
             )}
 
+            {/* Dual-Container Node Dashboard (Primary Node + Isolated PQC Sandbox) */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 font-mono text-xs">
+              {/* Primary Container: xrpl-command-node */}
+              <div className="rounded-xl bg-slate-950/95 border border-cyan-500/30 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] font-semibold text-cyan-200">
+                      xrpl-command-node <span className="text-slate-500 font-normal">(Primary)</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400">
+                      127.0.0.1:5005 (RPC) · 127.0.0.1:6006 (WS)
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                      dockerStatus?.containerRunning
+                        ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300'
+                        : dockerStatus?.containerExists
+                          ? 'bg-amber-500/15 border-amber-400/50 text-amber-300'
+                          : 'bg-slate-900 border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    {dockerStatus?.containerExists
+                      ? (dockerStatus.containerState ?? 'stopped').toUpperCase()
+                      : 'NOT CREATED'}
+                  </span>
+                </div>
+                <div className="text-[10px] text-slate-400 truncate">
+                  Image: <span className="text-slate-200">{dockerStatus?.image ?? '—'}</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    disabled={dockerBusy || !dockerStatus?.containerExists || dockerStatus.containerRunning}
+                    onClick={() => void handleDockerAction('start')}
+                    className="px-2.5 py-1 rounded-lg bg-cyan-500/20 border border-cyan-400/50 text-[11px] text-cyan-200 disabled:opacity-40"
+                  >
+                    Start
+                  </button>
+                  <button
+                    type="button"
+                    disabled={dockerBusy || !dockerStatus?.containerRunning}
+                    onClick={() => void handleDockerAction('stop')}
+                    className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-[11px] text-amber-200 disabled:opacity-40"
+                  >
+                    Stop
+                  </button>
+                  <button
+                    type="button"
+                    disabled={dockerBusy || !dockerStatus?.containerExists}
+                    onClick={() => void handleDockerAction('restart')}
+                    className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] text-slate-200 disabled:opacity-40"
+                  >
+                    Restart
+                  </button>
+                  <button
+                    type="button"
+                    disabled={dockerBusy || !dockerStatus?.containerExists}
+                    onClick={() => void handleDockerAction('remove')}
+                    className="px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-400/50 text-[11px] text-rose-200 disabled:opacity-40"
+                  >
+                    Remove
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!dockerStatus?.containerExists}
+                    onClick={() => void handleViewContainerLogs('primary')}
+                    className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] text-cyan-300 hover:border-cyan-400/50 disabled:opacity-40"
+                  >
+                    Logs
+                  </button>
+                </div>
+              </div>
+
+              {/* Isolated PQC Sandbox Container: xrpl-pqc-sandbox */}
+              <div className="rounded-xl bg-slate-950/95 border border-violet-500/35 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[11px] font-semibold text-violet-200">
+                      xrpl-pqc-sandbox <span className="text-slate-500 font-normal">(Isolated PQC)</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400">
+                      127.0.0.1:5015 (RPC) · 127.0.0.1:6016 (WS)
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                      pqcDockerStatus?.containerRunning
+                        ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300'
+                        : pqcDockerStatus?.containerExists
+                          ? 'bg-amber-500/15 border-amber-400/50 text-amber-300'
+                          : 'bg-slate-900 border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    {pqcDockerStatus?.containerExists
+                      ? (pqcDockerStatus.containerState ?? 'stopped').toUpperCase()
+                      : 'NOT CREATED'}
+                  </span>
+                </div>
+                <div className="text-[10px] text-slate-400 truncate">
+                  Image: <span className="text-slate-200">{pqcDockerStatus?.image ?? '—'}</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    disabled={
+                      pqcContainerBusy ||
+                      !pqcDockerStatus?.containerExists ||
+                      pqcDockerStatus.containerRunning
+                    }
+                    onClick={() => void handlePqcContainerAction('start')}
+                    className="px-2.5 py-1 rounded-lg bg-violet-500/20 border border-violet-400/50 text-[11px] text-violet-200 disabled:opacity-40"
+                  >
+                    Start
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pqcContainerBusy || !pqcDockerStatus?.containerRunning}
+                    onClick={() => void handlePqcContainerAction('stop')}
+                    className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-[11px] text-amber-200 disabled:opacity-40"
+                  >
+                    Stop
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pqcContainerBusy || !pqcDockerStatus?.containerExists}
+                    onClick={() => void handlePqcContainerAction('restart')}
+                    className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] text-slate-200 disabled:opacity-40"
+                  >
+                    Restart
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pqcContainerBusy || !pqcDockerStatus?.containerExists}
+                    onClick={() => void handlePqcContainerAction('remove')}
+                    className="px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-400/50 text-[11px] text-rose-200 disabled:opacity-40"
+                  >
+                    Remove
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!pqcDockerStatus?.containerExists}
+                    onClick={() => void handleViewContainerLogs('pqc-sandbox')}
+                    className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-[11px] text-violet-300 hover:border-violet-400/50 disabled:opacity-40"
+                  >
+                    Logs
+                  </button>
+                  {pqcDockerStatus?.containerRunning && (
+                    <button
+                      type="button"
+                      onClick={() => void connectNetwork('custom', 'ws://127.0.0.1:6016/')}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/40 text-[11px] text-emerald-200 hover:bg-emerald-500/25"
+                    >
+                      Connect WS
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
             {dockerLogs.length > 0 && (
-              <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 font-mono text-[11px] max-h-56 overflow-auto space-y-0.5 text-slate-300">
-                {dockerLogs.map((l, idx) => (
-                  <div key={idx}>{l}</div>
-                ))}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+                  <span>
+                    Container Logs:{' '}
+                    <strong className={dockerLogSource === 'pqc-sandbox' ? 'text-violet-300' : 'text-cyan-300'}>
+                      {dockerLogSource === 'pqc-sandbox' ? 'xrpl-pqc-sandbox' : 'xrpl-command-node'}
+                    </strong>
+                  </span>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void handleViewContainerLogs('primary')}
+                      className={`px-2 py-0.5 rounded border ${
+                        dockerLogSource === 'primary'
+                          ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200'
+                          : 'bg-slate-900 border-slate-700 text-slate-400'
+                      }`}
+                    >
+                      xrpl-command-node
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleViewContainerLogs('pqc-sandbox')}
+                      className={`px-2 py-0.5 rounded border ${
+                        dockerLogSource === 'pqc-sandbox'
+                          ? 'bg-violet-500/20 border-violet-400/50 text-violet-200'
+                          : 'bg-slate-900 border-slate-700 text-slate-400'
+                      }`}
+                    >
+                      xrpl-pqc-sandbox
+                    </button>
+                  </div>
+                </div>
+                <div className="rounded-xl bg-slate-950 border border-slate-800 p-3 font-mono text-[11px] max-h-56 overflow-auto space-y-0.5 text-slate-300">
+                  {dockerLogs.map((l, idx) => (
+                    <div key={idx}>{l}</div>
+                  ))}
+                </div>
               </div>
             )}
           </div>
