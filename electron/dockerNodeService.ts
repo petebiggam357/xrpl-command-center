@@ -14,6 +14,7 @@ import type {
 
 const execFileAsync = promisify(execFile);
 const CONTAINER_NAME = 'xrpl-command-node';
+const PQC_SANDBOX_CONTAINER_NAME = 'xrpl-pqc-sandbox';
 const DEFAULT_IMAGE = RECOMMENDED_XRPLD_IMAGE;
 const SETTINGS_FILENAME = 'node-storage-settings.json';
 
@@ -354,6 +355,89 @@ export class DockerNodeService {
       };
     }
 
+    if (req.network === 'pqc-sandbox') {
+      const sandboxRoot = path.join(this.activeStorageRoot, 'pqc-sandbox');
+      const sandboxConfigDir = path.join(sandboxRoot, 'config');
+      const sandboxDataDir = path.join(sandboxRoot, 'data');
+
+      const bundle = generateRippledConfigBundle({
+        network: 'pqc-sandbox',
+        sizing: req.sizing,
+        dbBackend: req.dbBackend,
+        dataDir: '/var/lib/rippled-pqc',
+        onlineDeleteLedgers: req.onlineDeleteLedgers,
+        maxPeers: 10,
+        enablePublicWs: false,
+      });
+      const pqcBundle = generatePqcSandboxBundle('dilithium-full');
+
+      const saved = await this.saveConfigWithBackup({
+        configDir: sandboxConfigDir,
+        rippledCfg: bundle.rippledCfg,
+        validatorsTxt: bundle.validatorsTxt,
+      });
+      if (!saved.ok) {
+        return { ok: false, error: saved.error };
+      }
+
+      await fs.mkdir(path.join(sandboxDataDir, 'db'), { recursive: true });
+      await fs.mkdir(path.join(sandboxDataDir, 'log'), { recursive: true });
+      await fs.writeFile(path.join(sandboxRoot, 'Dockerfile'), pqcBundle.dockerfile, 'utf8');
+
+      // Remove only the isolated PQC sandbox container — never touch Mainnet xrpl-command-node
+      await runDocker(['rm', '-f', PQC_SANDBOX_CONTAINER_NAME], 20_000).catch(() => undefined);
+
+      // Prefer a locally built dilithium-full image if present, otherwise use requested/default xrpld in standalone mode
+      let image = req.image?.trim() || DEFAULT_IMAGE;
+      if (!req.image?.trim()) {
+        const localPqc = await runDocker(['image', 'inspect', 'xrpl-pqc-sandbox:dilithium'], 4_000)
+          .then(() => true)
+          .catch(() => false);
+        if (localPqc) image = 'xrpl-pqc-sandbox:dilithium';
+      }
+
+      try {
+        await runDocker(
+          [
+            'run',
+            '-d',
+            '--name',
+            PQC_SANDBOX_CONTAINER_NAME,
+            '--restart',
+            'unless-stopped',
+            '--user',
+            '0:0',
+            '-p',
+            '127.0.0.1:5015:5015',
+            '-p',
+            '127.0.0.1:6016:6016',
+            '-v',
+            `${sandboxConfigDir}:/config`,
+            '-v',
+            `${sandboxDataDir}:/var/lib/rippled-pqc`,
+            image,
+            '--standalone',
+            '-a',
+            '--conf',
+            '/config/rippled.cfg',
+          ],
+          180_000
+        );
+
+        return {
+          ok: true,
+          message: `Provisioned isolated ${PQC_SANDBOX_CONTAINER_NAME} (${image}) on 127.0.0.1:5015 (Admin RPC) & 127.0.0.1:6016 (WS). Your Mainnet ${CONTAINER_NAME} was NOT modified. Upstream dilithium-full Dockerfile staged in ${sandboxRoot}.`,
+          status: await this.getStatus(),
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Failed to start PQC Sandbox Docker container',
+          status: await this.getStatus(),
+        };
+      }
+    }
+
     const configDir = this.defaultConfigDir;
     const dataDir = this.activeDataDir;
 
@@ -413,9 +497,11 @@ export class DockerNodeService {
         180_000
       );
 
+      const netLabel =
+        req.network === 'alphanet' ? 'ALPHANET (PQC / L1 · ID 21465)' : req.network.toUpperCase();
       return {
         ok: true,
-        message: `Provisioned & started ${CONTAINER_NAME} (${req.network.toUpperCase()}, ${image}) storing ledger DB in ${dataDir} with loopback Admin RPC on 127.0.0.1:5005.`,
+        message: `Provisioned & started ${CONTAINER_NAME} (${netLabel}, ${image}) storing ledger DB in ${dataDir} with loopback Admin RPC on 127.0.0.1:5005.`,
         status: await this.getStatus(),
       };
     } catch (err) {

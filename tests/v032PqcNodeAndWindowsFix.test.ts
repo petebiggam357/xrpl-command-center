@@ -11,6 +11,7 @@ import {
   generatePqcSandboxBundle,
   RECOMMENDED_XRPLD_IMAGE,
 } from '../src/shared/pqcNodeUtils';
+import { generateRippledConfigBundle } from '../src/shared/studioUtils';
 import type { DockerNodeStatus, NodeOpsSnapshot } from '../src/shared/types';
 import { buildExternalExplorerUrls } from '../src/shared/v027Utils';
 
@@ -152,5 +153,35 @@ describe('v0.3.2-beta Windows EPIPE Fix, AlphaNet & Post-Quantum Ready Node Suit
 
   it('uses xrplf/xrpld:3.5.0 as the recommended official image tag', () => {
     expect(RECOMMENDED_XRPLD_IMAGE).toBe('xrplf/xrpld:3.5.0');
+  });
+
+  it('generates AlphaNet (ID 21465) and isolated PQC Sandbox (5015/6016) Docker config bundles', () => {
+    const alpha = generateRippledConfigBundle({
+      network: 'alphanet',
+      sizing: '32gb-standard',
+      dbBackend: 'NuDB',
+      dataDir: '/var/lib/rippled',
+      onlineDeleteLedgers: 2000,
+      maxPeers: 50,
+      enablePublicWs: false,
+    });
+    expect(alpha.rippledCfg).toContain('[network_id]\n21465');
+    expect(alpha.rippledCfg).toContain('alphanet.nerdnest.xyz 51235');
+    expect(alpha.validatorsTxt).toContain('AlphaNet');
+
+    const pqc = generateRippledConfigBundle({
+      network: 'pqc-sandbox',
+      sizing: '16gb-light',
+      dbBackend: 'NuDB',
+      dataDir: '/var/lib/rippled',
+      onlineDeleteLedgers: 2000,
+      maxPeers: 10,
+      enablePublicWs: false,
+    });
+    expect(pqc.rippledCfg).toContain('port = 5015');
+    expect(pqc.rippledCfg).toContain('port = 6016');
+    expect(pqc.rippledCfg).toContain('/var/lib/rippled-pqc');
+    expect(pqc.rippledCfg).not.toContain('port = 5005');
+    expect(pqc.validatorsTxt).toContain('--standalone');
   });
 });

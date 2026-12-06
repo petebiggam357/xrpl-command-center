@@ -34,7 +34,7 @@ import {
   type HardwareSizingPreset,
   type LedgerDbBackend,
 } from '../shared/studioUtils';
-import type { DockerNodeStatus } from '../shared/types';
+import type { DockerNodeNetwork, DockerNodeStatus } from '../shared/types';
 import { diagnoseNodeHealth, NODE_SYNC_STAGES } from '../shared/v027Utils';
 import { shortenAddress } from '../shared/xrplCodec';
 import { useCommandStore } from '../store/useCommandStore';
@@ -74,7 +74,7 @@ export const NodeOpsDeck: React.FC = () => {
   const [dockerStatus, setDockerStatus] = useState<DockerNodeStatus | null>(null);
   const [dockerBusy, setDockerBusy] = useState(false);
   const [dockerBanner, setDockerBanner] = useState<{ ok: boolean; text: string } | null>(null);
-  const [dockerNet, setDockerNet] = useState<'mainnet' | 'testnet' | 'devnet'>('testnet');
+  const [dockerNet, setDockerNet] = useState<DockerNodeNetwork>('testnet');
   const [dockerSizing, setDockerSizing] = useState<HardwareSizingPreset>('32gb-standard');
   const [dockerDb, setDockerDb] = useState<LedgerDbBackend>('NuDB');
   const [dockerRetention, setDockerRetention] = useState('2000');
@@ -209,6 +209,7 @@ export const NodeOpsDeck: React.FC = () => {
       dbBackend: dockerDb,
       onlineDeleteLedgers: Number(dockerRetention) || 2000,
       storageRoot: storagePathInput.trim() || undefined,
+      image: dockerImageInput.trim() || undefined,
     });
     setDockerBusy(false);
     if (res.status) setDockerStatus(res.status);
@@ -985,6 +986,8 @@ ${pqcSandboxResult.runCommand}`}
                   <option value="testnet">XRPL Testnet (Fastest Sync)</option>
                   <option value="mainnet">XRPL Mainnet (dUNL)</option>
                   <option value="devnet">XRPL Devnet</option>
+                  <option value="alphanet">XRPL AlphaNet (PQC / L1 · ID 21465)</option>
+                  <option value="pqc-sandbox">Post-Quantum Sandbox (Isolated · 5015/6016)</option>
                 </select>
               </div>
               <div>
@@ -1028,6 +1031,59 @@ ${pqcSandboxResult.runCommand}`}
               </div>
             </div>
 
+            {dockerNet === 'alphanet' && (
+              <div className="rounded-xl bg-violet-950/30 border border-violet-400/35 p-3 font-mono text-[11px] text-violet-100 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    <strong className="text-violet-200">XRPL AlphaNet (Network ID 21465):</strong>{' '}
+                    Configures <code className="text-cyan-300">[network_id] 21465</code> &amp; peer hub{' '}
+                    <code className="text-cyan-300">alphanet.nerdnest.xyz:51235</code>.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void connectNetwork('alphanet')}
+                    className="px-2.5 py-1 rounded-lg bg-violet-500/25 border border-violet-400/50 text-[10px] text-violet-100 hover:bg-violet-500/35"
+                  >
+                    Connect Public AlphaNet WS
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-300">
+                  <span>Docker Image (override if using a custom AlphaNet / PQC build):</span>
+                  <input
+                    type="text"
+                    value={dockerImageInput}
+                    onChange={(e) => setDockerImageInput(e.target.value)}
+                    placeholder={RECOMMENDED_XRPLD_IMAGE}
+                    className="w-56 rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-[11px] text-white focus:outline-none focus:border-violet-400"
+                  />
+                </div>
+              </div>
+            )}
+
+            {dockerNet === 'pqc-sandbox' && (
+              <div className="rounded-xl bg-cyan-950/30 border border-cyan-400/35 p-3 font-mono text-[11px] text-cyan-100 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    <strong className="text-cyan-200">Isolated Post-Quantum Sandbox:</strong> Launches
+                    a separate <code className="text-emerald-300">xrpl-pqc-sandbox</code> container
+                    on <code className="text-cyan-300">127.0.0.1:5015</code> (RPC) &amp;{' '}
+                    <code className="text-cyan-300">127.0.0.1:6016</code> (WS) so your Mainnet{' '}
+                    <code className="text-slate-200">xrpl-command-node</code> stays untouched.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void connectNetwork('custom', 'ws://127.0.0.1:6016/')}
+                    className="px-2.5 py-1 rounded-lg bg-cyan-500/20 border border-cyan-400/50 text-[10px] text-cyan-100 hover:bg-cyan-500/30"
+                  >
+                    Connect ws://127.0.0.1:6016
+                  </button>
+                </div>
+                <div className="text-[10px] text-slate-300">
+                  Auto-uses locally built <code className="text-violet-300">xrpl-pqc-sandbox:dilithium</code> if present (otherwise runs standalone <code className="text-cyan-300">{dockerImageInput || RECOMMENDED_XRPLD_IMAGE}</code> and stages the upstream <code className="text-violet-300">dilithium-full</code> Dockerfile in <code className="text-slate-200">pqc-sandbox/</code>).
+                </div>
+              </div>
+            )}
+
             <div className="flex flex-wrap gap-2 pt-1">
               <button
                 type="button"
@@ -1035,7 +1091,13 @@ ${pqcSandboxResult.runCommand}`}
                 onClick={() => void handleProvisionDocker()}
                 className="px-4 py-2 rounded-xl bg-emerald-500/25 border border-emerald-400 text-xs font-mono font-semibold text-emerald-100 disabled:opacity-40"
               >
-                {dockerBusy ? 'Working…' : 'Provision & Launch Local Docker Node'}
+                {dockerBusy
+                  ? 'Working…'
+                  : dockerNet === 'pqc-sandbox'
+                    ? 'Launch Isolated PQC Sandbox (5015/6016)'
+                    : dockerNet === 'alphanet'
+                      ? 'Provision & Launch AlphaNet Node'
+                      : 'Provision & Launch Local Docker Node'}
               </button>
 
               {dockerStatus?.containerExists && (

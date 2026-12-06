@@ -328,6 +328,8 @@ export interface NodeStorageInfo {
   error?: string;
 }
 
+export type DockerNodeNetwork = 'mainnet' | 'testnet' | 'devnet' | 'alphanet' | 'pqc-sandbox';
+
 export interface DockerNodeStatus {
   dockerInstalled: boolean;
   daemonRunning: boolean;
@@ -337,7 +339,7 @@ export interface DockerNodeStatus {
   containerName: string;
   containerState?: string;
   image?: string;
-  network?: 'mainnet' | 'testnet' | 'devnet';
+  network?: DockerNodeNetwork;
   storageRoot: string;
   configDir: string;
   dataDir: string;
@@ -349,7 +351,7 @@ export interface DockerNodeStatus {
 }
 
 export interface DockerProvisionRequest {
-  network: 'mainnet' | 'testnet' | 'devnet';
+  network: DockerNodeNetwork;
   sizing: '16gb-light' | '32gb-standard' | '64gb-full';
   dbBackend: 'NuDB' | 'RocksDB';
   onlineDeleteLedgers: number;
